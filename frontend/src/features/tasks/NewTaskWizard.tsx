@@ -369,6 +369,12 @@ export function NewTaskWizard({open,userId,onClose,onCreated}:Props) {
     setDraft(result.data);
     setDraftErrors({});
     setError("");setNotice("");
+    // Requirements pasted together with the task text are already available:
+    // reuse them instead of asking the QA to paste the same content again.
+    if(!requirementText.trim() && /requisito|crit[ée]rio|RF-?\d|RN-?\d|\bCR\d/i.test(sourceText)){
+      setRequirementText(sourceText.trim());
+      setNotice("Requisitos encontrados no texto da TF e aproveitados automaticamente.");
+    }
     setCaseReview(cases.length>0);
     setStep(3);
   }

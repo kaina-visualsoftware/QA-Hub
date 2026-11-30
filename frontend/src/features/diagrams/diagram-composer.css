@@ -31,6 +31,8 @@
 .qa-diagram-form .qa-diagram-description textarea{min-height:180px;width:100%;resize:vertical;line-height:1.7}
 .qa-diagram-description small{font-size:.8125rem;font-weight:400;color:#47616a;line-height:1.6}
 .qa-diagram-submit-area{display:flex;flex-direction:column;gap:10px;padding-top:14px;border-top:1px solid #dbe6e9;min-width:0}
+.qa-diagram-submit-row{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;min-width:0}
+.qa-diagram-submit-row .qa-diagram-submit-actions{margin-left:auto}
 .qa-diagram-form-consent{display:flex;align-items:center;gap:8px;font-size:.78rem;line-height:1.45;color:#31545f;min-height:36px;padding:2px 0;cursor:pointer}
 .qa-diagram-form-consent input{width:18px;height:18px;margin-top:2px;flex-shrink:0;accent-color:#187b85}
 .qa-diagram-submit-actions{display:flex;align-items:center;justify-content:flex-end;gap:12px;flex-wrap:wrap}

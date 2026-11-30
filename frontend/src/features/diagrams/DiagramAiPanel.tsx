@@ -227,11 +227,12 @@ export function DiagramAiPanel({task,scenarios,userId,onDraft,repairRequest,onRe
       <div className="qa-diagram-summary-review-heading"><strong><CheckCircle2 size={17} aria-hidden="true"/> Resumo pronto para revisão</strong>
         <span>{summary.length.toLocaleString("pt-BR")} caracteres</span></div>
       <label className="field" htmlFor="diagram-summary-text">Resumo da TF para diagrama</label>
-      <textarea id="diagram-summary-text" rows={7} value={summary} disabled={processing} onChange={e=>setSummary(e.target.value)}/>
+      <textarea id="diagram-summary-text" rows={4} value={summary} disabled={processing} onChange={e=>setSummary(e.target.value)}/>
       <small>Revise o que foi implementado, aprovado, reprovado e ainda não testado.</small>
       <div className="qa-diagram-summary-verified"><AlertCircle size={16} aria-hidden="true"/>{counts&&coverageLine(counts)}</div>
     </section>}
     <footer className="qa-diagram-submit-area">
+      <div className="qa-diagram-submit-row">
       {!processing&&<label className="qa-diagram-form-consent">
         <input type="checkbox" checked={consent} disabled={!own} onChange={e=>setConsent(e.target.checked)}
           aria-label={mode==="task"?"Autorizo enviar os dados da TF à NVIDIA.":"Autorizo enviar este texto à NVIDIA."}/>
@@ -250,6 +251,7 @@ export function DiagramAiPanel({task,scenarios,userId,onDraft,repairRequest,onRe
             {repairCandidate&&<Button variant="secondary" isDisabled={!canGenerate} onPress={()=>void generate(true)}><Wrench size={16}/> Corrigir com IA</Button>}
           </div>
         </div>}
+      </div>
       {diagramText.error&&<p role="alert" className="notice error">{diagramText.error}</p>}
       {error&&<p role="alert" className="notice error">{error}</p>}
     </footer>

@@ -9,7 +9,7 @@ const owner = "11111111-1111-4111-8111-111111111111";
 const other = "22222222-2222-4222-8222-222222222222";
 const tasks = Array.from({length:33}, (_, i) => ({
   id:`33333333-3333-4333-8333-${String(i+1).padStart(12,"0")}`,
-  user_id:i<=1?owner:other,
+  user_id:i===2?other:owner,
   titulo:["Validar desconto","TF sem casos","TF de outro QA","TF com muitos cenários"][i] ||
     `TF auxiliar ${i+1}`,
   codigo:`QA-${i+1}`,descricao:"Fixture QA",tipo_teste:"BUILD",
@@ -119,21 +119,20 @@ try{
   assert.equal(await zeroRow.getByRole("link",{name:"Adicionar primeiro caso"}).count(),1);
 
   const anotherRow=page.locator(".task-list-entry").filter({hasText:"TF de outro QA"});
-  await anotherRow.getByText("0/1 executados · 1 pendente(s)").waitFor();
-  assert.equal(await anotherRow.getByRole("link",{name:"Continuar testes"}).count(),0,
-    "Admin can inspect but must not be given a quick execution link to someone else's TF");
-  assert.equal(await anotherRow.getByRole("button",{name:/Excluir TF/}).count(),0,
-    "Users cannot delete another QA's task from the list");
+  assert.equal(await anotherRow.count(),0,
+    "Suas tarefas must list only the signed-in user's TFs, even for admins");
 
   const largeRow=page.locator(".task-list-entry").filter({hasText:"TF com muitos cenários"});
   await largeRow.getByText("500/501 executados · 1 pendente(s)").waitFor();
   assert.ok(progressRequests.some(request=>request.offset===500),
     "Progress must paginate past the first 500 scenarios");
-  assert.equal(await page.locator(".task-list-entry").count(),30);
+  assert.equal(await page.locator(".task-list-entry").count(),29,
+    "The personal list excludes the other QA's TF from the first page");
   const more=page.getByRole("button",{name:/Mostrar mais TFs/});
   await more.click();
   await page.getByText(/TF auxiliar 33\b/).waitFor();
-  assert.equal(await page.locator(".task-list-entry").count(),33);
+  assert.equal(await page.locator(".task-list-entry").count(),32,
+    "One TF belongs to another QA and must stay out of the personal list");
 
   await ownerRow.getByRole("link",{name:"Continuar testes"}).click();
   await page.getByRole("heading",{name:"Validar desconto"}).waitFor();

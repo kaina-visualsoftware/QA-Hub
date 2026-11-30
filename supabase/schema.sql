@@ -7,7 +7,7 @@ create table if not exists public.qa_tarefas (
   titulo text not null check (length(btrim(titulo)) between 3 and 240),
   tipo_teste text not null default 'BUILD' check (tipo_teste in ('BUILD','RELEASE')),
   status text not null default 'rascunho'
-    check (status in ('rascunho','em_teste','aprovado','reprovado','bloqueado')),
+    check (status in ('rascunho','em_teste','aprovado','reprovado','bloqueado','post')),
   sistema text not null default '',
   versao text not null default '',
   ambiente text not null default '',

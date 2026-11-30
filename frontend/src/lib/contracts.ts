@@ -1,14 +1,15 @@
 import { z } from "zod";
 import { normalizeTaskVersion, TASK_VERSION_PATTERN } from "./task-version";
 
-export const taskStatuses = ["rascunho", "em_teste", "aprovado", "reprovado", "bloqueado"] as const;
+export const taskStatuses = ["rascunho", "em_teste", "aprovado", "reprovado", "bloqueado", "post"] as const;
 export const scenarioStatuses = ["nao_executado", "aprovado", "reprovado", "bloqueado"] as const;
 export const taskStatusLabels: Record<(typeof taskStatuses)[number], string> = {
   rascunho: "Rascunho",
   em_teste: "Em teste",
   aprovado: "Aprovada",
   reprovado: "Reprovada",
-  bloqueado: "Bloqueada"
+  bloqueado: "Bloqueada",
+  post: "Post"
 };
 export const scenarioStatusLabels: Record<(typeof scenarioStatuses)[number], string> = {
   nao_executado: "Pendente",

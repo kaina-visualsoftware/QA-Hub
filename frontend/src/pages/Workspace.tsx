@@ -89,8 +89,11 @@ export function Workspace() {
       notify.success("TF excluída.");
     }
   });
+  // "Suas tarefas" is always scoped to the signed-in user, even for admins.
+  // The admin-wide view lives in Visão geral / Administração.
   const visibleTasks=useMemo(()=>
-    tasks.data?.pages.flatMap(page=>page.items)??[],[tasks.data]);
+    (tasks.data?.pages.flatMap(page=>page.items)??[])
+      .filter(task=>task.user_id===userId),[tasks.data,userId]);
   const total=tasks.data?.pages[0]?.total??0;
   async function handleCreated(taskId:string,warning:string){
     if(warning){
@@ -142,7 +145,7 @@ export function Workspace() {
     <section className="panel task-panel">
       <div className="section-heading"><div><h2>TFs</h2></div>
         <span className="count-pill" role="status" aria-live="polite">
-          {tasks.isPending?"Consultando tarefas…":total+" resultado(s)"}
+          {tasks.isPending?"Consultando tarefas…":visibleTasks.length+" resultado(s)"}
         </span></div>
       <div className="filter-line qa-workspace-filter-line">
         <label className="search-box qa-filter-field">

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import {ToastNotice} from "../../components/ui/Toasts";
 import { Button } from "@heroui/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Eye, WandSparkles, LoaderCircle, FileCheck2, Code2 } from "lucide-react";
+import { Eye, WandSparkles, LoaderCircle, FileCheck2, Code2, Minus, Plus, Scan } from "lucide-react";
 import type { Scenario, Task } from "../../lib/contracts";
 import { DiagramAiPanel } from "./DiagramAiPanel";
 import { AiStepFlow } from "../../components/ui/AiStepFlow";
@@ -30,6 +30,7 @@ export default function DiagramPanel({ task, scenarios, userId, focusAi = false,
   const [busyPreview, setBusyPreview] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [previewZoom, setPreviewZoom] = useState(1);
   useEffect(() => {
     if (!focusAi) return;
     const frame=requestAnimationFrame(() => {
@@ -102,11 +103,21 @@ export default function DiagramPanel({ task, scenarios, userId, focusAi = false,
     try {
       await ensureMermaidSyntax(value);
       const {default:mermaid}=await import("mermaid");
+      mermaid.initialize({
+        startOnLoad:false,securityLevel:"strict",theme:"neutral",maxTextSize:16000,
+        flowchart:{htmlLabels:true,nodeSpacing:45,rankSpacing:65,useMaxWidth:false}
+      });
       const {svg:rendered}=await mermaid.render(
         "qa-diagram-"+crypto.randomUUID().replaceAll("-",""),value
       );
+      // Give long node labels room to wrap instead of being clipped.
+      const documentHtml="<!doctype html><html><head><meta charset=\"utf-8\"><style>"+
+        "html,body{margin:0;background:#fff}svg{max-width:none!important}"+
+        ".nodeLabel,.edgeLabel,.label{white-space:normal!important;overflow-wrap:anywhere!important;"+
+        "font-size:13px!important;line-height:1.35!important}"+
+        ".node rect,.node polygon{fill:#fff}</style></head><body>"+rendered+"</body></html>";
       // Do not inject the untrusted SVG into the application DOM.
-      setSvg(rendered);setRepairRequest(null);
+      setSvg(documentHtml);setRepairRequest(null);
     } catch(reason){
       showMermaidError(value,reason);
     } finally{setBusyPreview(false);}
@@ -161,9 +172,32 @@ export default function DiagramPanel({ task, scenarios, userId, focusAi = false,
           <p>Verificando o código Mermaid e preparando a visualização.</p></div>
       </div>}
       {svg&&<div className="qa-diagram-rendered">
-        <div className="qa-diagram-result-label">Visualização</div>
-        <iframe title="Visualização do diagrama Mermaid"
-          className="diagram-preview" sandbox="" referrerPolicy="no-referrer" srcDoc={svg}/>
+        <div className="qa-diagram-preview-bar">
+          <span className="qa-diagram-result-label">Visualização</span>
+          <div className="qa-diagram-viewer-tools" role="group" aria-label="Zoom da visualização">
+            <button type="button" aria-label="Diminuir zoom" title="Diminuir zoom"
+              disabled={previewZoom<=0.5} onClick={()=>setPreviewZoom(z=>Math.max(0.5,z-0.25))}>
+              <Minus size={16} aria-hidden="true"/>
+            </button>
+            <output className="qa-diagram-zoom-value" aria-label="Nível de zoom">
+              {Math.round(previewZoom*100)}%
+            </output>
+            <button type="button" aria-label="Aumentar zoom" title="Aumentar zoom"
+              disabled={previewZoom>=3} onClick={()=>setPreviewZoom(z=>Math.min(3,z+0.25))}>
+              <Plus size={16} aria-hidden="true"/>
+            </button>
+            <button type="button" aria-label="Voltar para 100%" title="Voltar para 100%"
+              onClick={()=>setPreviewZoom(1)}>
+              <Scan size={16} aria-hidden="true"/>
+            </button>
+          </div>
+        </div>
+        <div className="qa-diagram-stage" role="region" aria-label="Área de visualização do diagrama">
+          <div style={{zoom:previewZoom}}>
+            <iframe title="Visualização do diagrama Mermaid"
+              className="diagram-preview" sandbox="" referrerPolicy="no-referrer" srcDoc={svg}/>
+          </div>
+        </div>
       </div>}
       <details className="qa-diagram-code-options" open={showEditor}
         onToggle={event=>setShowEditor(event.currentTarget.open)}>

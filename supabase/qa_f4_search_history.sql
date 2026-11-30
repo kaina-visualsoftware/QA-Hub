@@ -40,17 +40,17 @@ declare
   v_rows jsonb;
 begin
   if (select auth.uid()) is null then
-    raise exception 'Acesso autenticado obrigatório';
+    raise exception 'Acesso autenticado obrigatÃ³rio';
   end if;
   if length(v_search)>120 or v_page>100000 then
-    raise exception 'Pesquisa ou página fora do limite';
+    raise exception 'Pesquisa ou pÃ¡gina fora do limite';
   end if;
   if v_status<>'' and v_status not in
-    ('rascunho','em_teste','aprovado','reprovado','bloqueado') then
-    raise exception 'Situação inválida';
+    ('rascunho','em_teste','aprovado','reprovado','bloqueado','post') then
+    raise exception 'SituaÃ§Ã£o invÃ¡lida';
   end if;
   if v_type<>'' and v_type not in ('BUILD','RELEASE') then
-    raise exception 'Tipo inválido';
+    raise exception 'Tipo invÃ¡lido';
   end if;
   v_offset := v_page::bigint*v_size;
 
@@ -109,7 +109,7 @@ revoke all on function public.qa_search_tasks(text,text,text,integer,integer)
 grant execute on function public.qa_search_tasks(text,text,text,integer,integer)
  to authenticated;
 comment on function public.qa_search_tasks(text,text,text,integer,integer)
- is 'Pesquisa paginada por situação, tipo e texto. SECURITY INVOKER preserva RLS, sem vazar TFs de outros usuários.';
+ is 'Pesquisa paginada por situaÃ§Ã£o, tipo e texto. SECURITY INVOKER preserva RLS, sem vazar TFs de outros usuÃ¡rios.';
 
 create table if not exists public.qa_filtros_salvos (
   id uuid primary key default gen_random_uuid(),
@@ -117,7 +117,7 @@ create table if not exists public.qa_filtros_salvos (
   nome text not null check (char_length(btrim(nome)) between 2 and 60),
   pesquisa text not null default '' check (char_length(pesquisa)<=120),
   situacao text not null default '' check (
-    situacao in ('','rascunho','em_teste','aprovado','reprovado','bloqueado')
+    situacao in ('','rascunho','em_teste','aprovado','reprovado','bloqueado','post')
   ),
   tipo text not null default '' check (tipo in ('','BUILD','RELEASE')),
   created_at timestamptz not null default now(),
@@ -288,3 +288,4 @@ as $$
 $$;
 revoke all on function public.qa_task_stats() from public,anon;
 grant execute on function public.qa_task_stats() to authenticated;
+
