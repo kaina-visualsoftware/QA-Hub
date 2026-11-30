@@ -64,8 +64,10 @@ export function formatGeneratedCaseForCopy(item, scenarioNumber = 1) {
   const number = String(Math.max(1, Number(scenarioNumber) || 1)).padStart(2, '0');
   const title = text(item?.titulo) || 'Caso sem título';
   const steps = formatNumberedCaseSteps(item?.passos)
-    .split(/\\r?\\n/).map(line => line.trim()).filter(Boolean)
-    .map((line, index) => /^\\d+[.)]\\s/.test(line) ? line.replace(/^\\d+[.)]\\s*/, (match) => (index + 1) + '. ') : (index + 1) + '. ' + line);
+    .split(/\r?\n/).map(line => line.trim()).filter(Boolean)
+    .map((line, index) => /^\d+[.)]\s/.test(line)
+      ? line.replace(/^\d+[.)]\s*/, (match) => (index + 1) + '. ')
+      : (index + 1) + '. ' + line);
   const expected = text(item?.esperado);
   return [
     'CENÁRIO ' + number + ' - ' + title,
@@ -75,7 +77,7 @@ export function formatGeneratedCaseForCopy(item, scenarioNumber = 1) {
     '',
     'Resultado esperado',
     expected
-  ].join('\\n').trim();
+  ].join('\n').trim();
 }
 
 export function parseGeneratedCases(markdown) {
