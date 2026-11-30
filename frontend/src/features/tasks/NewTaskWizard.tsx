@@ -440,12 +440,16 @@ export function NewTaskWizard({open,userId,onClose,onCreated}:Props) {
       const full=freshTaskAiScenarios(generated,[],true);
       const fresh=freshTaskAiScenarios(generated,cases,true);
       setCases(current=>addUnique(current,full));
-      caseCheckpoint.current=null;caseSourceKey.current=null;setCasePending(0);
+      const pending=plan.parts.length-response.complete;
+      setCasePending(pending);
+      if(response.allDone){caseCheckpoint.current=null;caseSourceKey.current=null;setCasePending(0);}
       setCaseReview(Boolean(cases.length||full.length));
-      setNotice(fresh.length?
+      const resultNotice=fresh.length?
         fresh.length+" caso(s) novo(s) identificados. Revise antes de finalizar.":
         full.length?"Geração concluída. Revise os casos recuperados antes de salvar.":
-        "Nenhum caso novo e válido foi encontrado. Revise as fontes e requisitos.");
+        "Nenhum caso novo e válido foi encontrado. Revise as fontes e requisitos.";
+      setNotice(resultNotice+(pending?
+        " "+pending+" parte(s) falharam e podem ser retomadas sem repetir as concluídas.":""));
     }catch(reason){
       const cp=caseSourceKey.current===caseInputKey?caseCheckpoint.current:null;
       const pending=cp&&casePreparation&&"prepared" in casePreparation?
