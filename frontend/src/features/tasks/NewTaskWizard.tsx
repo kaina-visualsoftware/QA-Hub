@@ -1,17 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@heroui/react";
-import { ArrowLeft, ArrowRight, Check, CheckCircle2, ClipboardList, FileCheck2, FileText, LoaderCircle, Paperclip, Plus, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, CheckCircle2, ClipboardList, FileCheck2, FileText, LoaderCircle, Paperclip, Plus, Sparkles, Trash2 } from "lucide-react";
 import { QAModal } from "../../components/ui/QAModal";
 import { AiStepFlow } from "../../components/ui/AiStepFlow";
 import { ToastNotice } from "../../components/ui/Toasts";
 import { createTask, addExtractedScenarios } from "../../lib/data";
 import { taskDraftSchema, scenarioDraftSchema } from "../../lib/contracts";
-import type { TaskDraft } from "../../lib/contracts";
+import type { Task,TaskDraft } from "../../lib/contracts";
 import { formatTaskVersionInput, normalizeTaskVersion } from "../../lib/task-version";
 import { normalizeDraft } from "../../lib/legacy/qa-assistant.mjs";
 import {cleanQaSourceText} from "../../lib/legacy/qa-text-cleaner.mjs";
-import { taskToGeneratorText, parseGeneratedCases } from "../../lib/legacy/qa-workspace.mjs";
-import { sanitizeAiContext } from "../../lib/legacy/qa-test-context.mjs";
 import {
   archiveTaskAiSource, freshTaskAiScenarios,
   mergeTaskAiCreation, onlyNewTaskAiSelections, taskAiFieldValues
@@ -25,16 +23,12 @@ import type {ChunkProcessingStatus} from "./TaskFieldChunkPanel";
 import type {TaskPipelineCheckpoint} from "./task-ai-phased";
 import {TaskFieldEvidenceReview,TaskScenarioEvidenceReview} from "./TaskEvidenceReview";
 import type {FieldReview,ScenarioReview} from "./task-evidence";
-import {generateBatchedWithNvidia,unfinishedGeneratorStages} from "../generators/batched-stream";
-import type {GeneratorCheckpoint} from "../generators/batched-stream";
-import {recoverInterruptedWizardCases} from "./wizard-case-recovery";
-import {prepareGeneratorContext} from "../generators/context-preparation";
-import {ContextPreparationPanel} from "../generators/ContextPreparationPanel";
-import {AiBusyStatus} from "../../components/ui/AiBusyStatus";
+import {generateCasesBySource} from "../generators/case-chunk-generation";
+import type {CasePartsCheckpoint} from "../generators/case-chunk-generation";
+import {planScenarioSources} from "../generators/case-source-plan";
+import type {CasePlan,CaseFile} from "../generators/case-source-plan";
 import {AiQuotaWait} from "../../components/ui/AiQuotaWait";
 import type {AiWaitState} from "../../lib/ai-retry";
-import {SemanticPreparationPanel} from "../generators/SemanticPreparationPanel";
-import {useSemanticContext} from "../generators/useSemanticContext";
 import {
   prepareRequirementFile, registerRequirementFile
 } from "../requirements/requirements-data";
@@ -54,12 +48,6 @@ type WorkKind="files"|"task"|"cases"|"save";
 type WorkStatus={
   kind:WorkKind; phase:number; detail:string;
   current?:number; total?:number;
-};
-const WORK_STEPS: Record<WorkKind,string[]>={
-  files:["Conferir anexos","Extrair texto dos arquivos","Preparar documentos"],
-  task:["Dividir texto em partes","Analisar cada parte","Revisar campos"],
-  cases:["Organizar tarefa e requisitos","Consultar NVIDIA","Receber casos","Remover repetições"],
-  save:["Criar registro da TF","Arquivar textos originais","Registrar anexos","Salvar casos de teste"]
 };
 const WORK_LABELS:Record<WorkKind,string>={
   files:"Lendo os documentos",task:"Interpretando a tarefa",
@@ -115,7 +103,6 @@ export function NewTaskWizard({open,userId,onClose,onCreated}:Props) {
   const [cases,setCases] = useState<SuggestedScenario[]>([]);
   const [consentTask,setConsentTask] = useState(false);
   const [consentCases,setConsentCases] = useState(false);
-  const [compactApprovedCases,setCompactApprovedCases] = useState(false);
   const [aiUsed,setAiUsed] = useState(false);
   const [reading,setReading] = useState(false);
   const [analyzing,setAnalyzing] = useState(false);
@@ -138,10 +125,8 @@ export function NewTaskWizard({open,userId,onClose,onCreated}:Props) {
   const [scenarioEvidence,setScenarioEvidence]=useState<ScenarioReview[]>([]);
   const [fieldEvidenceApproved,setFieldEvidenceApproved]=useState<Record<string,boolean>>({});
   const taskCheckpoint=useRef<TaskPipelineCheckpoint|null>(null);
-  const caseCheckpoint=useRef<GeneratorCheckpoint|null>(null);
+  const caseCheckpoint=useRef<CasePartsCheckpoint|null>(null);
   const caseSourceKey=useRef<string|null>(null);
-  const recoveredSnapshots=useRef<Map<string,string>>(new Map());
-  // Recovered proposals do not change the fingerprint of the approved input.
   const caseInputKey=JSON.stringify([draft,sourceText,taskFiles.map(f=>f.hash),
     requirementText,requirementFiles.map(f=>f.hash)]);
   const controller=useRef<AbortController|null>(null);
@@ -152,38 +137,35 @@ export function NewTaskWizard({open,userId,onClose,onCreated}:Props) {
   const taskChunks=useMemo(()=>taskSource.trim()?
     splitTaskFieldSource(cleanQaSourceText(taskSource)):[],[taskSource]);
   const plannedTaskParts=taskChunks.length;
-  type CasePreparation={
-    originalTask:string;originalRequirements:string;
-    prepared:ReturnType<typeof prepareGeneratorContext>
-  }|{error:string};
-  const casePreparation=useMemo<CasePreparation|null>(()=>{
+  const casePreparation=useMemo<CasePlan|{error:string}|null>(()=>{
     if(step!==3)return null;
     try{
-      const fullSource=combine("TEXTO ORIGINAL",sourceText,taskFiles);
-      const additionalFacts=[
-        draft.conclusao?"Conclusão registrada: "+draft.conclusao:"",
-        draft.observacoes?"Observações registradas: "+draft.observacoes:""
-      ].filter(Boolean).join("\n\n");
-      const taskText=sanitizeAiContext([
-        taskToGeneratorText(draft),additionalFacts,fullSource,
-        cases.length?"CASOS JÁ IDENTIFICADOS (não repetir):\n"+
-          cases.map(item=>"- "+item.titulo).join("\n"):""
-      ].filter(Boolean).join("\n\n"));
-      const requirements=sanitizeAiContext(
-        combine("REQUISITOS",requirementText,requirementFiles));
-      if(!taskText.trim())throw Error("Informe o contexto da TF antes de gerar.");
-      return {originalTask:taskText,originalRequirements:requirements,
-        prepared:prepareGeneratorContext(taskText,requirements)};
+      // Use the same source planner as post-creation generation. The temporary
+      // task and source IDs are local; the actual text matches what is archived on save.
+      const taskForPlan:Task={
+        id:"00000000-0000-4000-8000-000000000000",user_id:userId,
+        titulo:draft.titulo,codigo:draft.codigo,descricao:draft.descricao,
+        tipo_teste:draft.tipo_teste,status:"rascunho" as const,
+        sistema:draft.sistema,versao:draft.versao,executado_em:null,
+        publica:false,ambiente:draft.ambiente,base_teste:draft.base_teste,
+        empresa:draft.empresa,testador:draft.testador,explicacao:draft.explicacao,
+        causa:draft.causa,correcao:draft.correcao,conclusao:draft.conclusao,
+        observacoes:draft.observacoes
+      };
+      const fileSources:CaseFile[]=[
+        ...(sourceText.trim()?[{id:"wizard-original",tipo_fonte:"texto",
+          nome_arquivo:"Fonte original da TF",texto_extraido:sourceText}]:[]),
+        ...taskFiles.map(item=>({id:"task:"+item.hash,tipo_fonte:"arquivo",
+          nome_arquivo:item.file.name,texto_extraido:item.text,mime:item.file.type})),
+        ...(requirementText.trim()?[{id:"wizard-requirement",tipo_fonte:"texto",
+          nome_arquivo:"Requisito da criação",texto_extraido:requirementText}]:[]),
+        ...requirementFiles.map(item=>({id:"requirement:"+item.hash,tipo_fonte:"arquivo",
+          nome_arquivo:item.file.name,texto_extraido:item.text,mime:item.file.type}))
+      ];
+      return planScenarioSources({task:taskForPlan,files:fileSources,scenarios:[]});
     }catch(reason){return {error:reason instanceof Error?reason.message:String(reason)};}
-  },[step,draft,sourceText,taskFiles,cases,requirementText,requirementFiles]);
-  const semanticCases=useSemanticContext(casePreparation&&"prepared" in casePreparation?
-    casePreparation.originalTask:"",casePreparation&&"prepared" in casePreparation?
-    casePreparation.originalRequirements:"","teste",
-    Boolean(casePreparation&&"prepared" in casePreparation&&
-      (casePreparation.prepared.task.needsReview||casePreparation.prepared.requirements?.needsReview)));
-  const busy=reading||analyzing||generating||finishing||semanticCases.working;
-  useEffect(()=>setCompactApprovedCases(false),[casePreparation]);
-
+  },[step,draft,userId,sourceText,taskFiles,requirementText,requirementFiles]);
+  const busy=reading||analyzing||generating||finishing;
 
   useEffect(()=>{
     if(open && !wasOpen.current) setRecoverable(loadNewTaskDraft(userId));
@@ -197,7 +179,7 @@ export function NewTaskWizard({open,userId,onClose,onCreated}:Props) {
       taskCheckpoint.current=null;setTaskPending(0);setTaskPartial(false);
       setTaskChunkResults({});setTaskChunkStatuses({});
       caseCheckpoint.current=null;caseSourceKey.current=null;
-      recoveredSnapshots.current.clear();setCasePending(0);
+      setCasePending(0);
       setFieldEvidence([]);setScenarioEvidence([]);setFieldEvidenceApproved({});
     }
     wasOpen.current=open;
@@ -417,84 +399,66 @@ export function NewTaskWizard({open,userId,onClose,onCreated}:Props) {
     if(busy||!consentCases)return;
     setGenerating(true);setError("");setNotice("");setStreamText("");setQuotaWait(null);
     const abort=new AbortController();controller.current=abort;
-    setWork({kind:"cases",phase:0,detail:"Preparando TF e requisitos."});
+    setWork({kind:"cases",phase:0,detail:"Preparando as fontes da TF e os requisitos."});
     try{
       assertReadable(taskFiles);assertReadable(requirementFiles);
+      if(!casePreparation||!("parts" in casePreparation))
+        throw Error(casePreparation&&"error" in casePreparation?casePreparation.error:
+          "Não foi possível preparar os casos.");
+      const plan=casePreparation;
       const previous=caseSourceKey.current===caseInputKey?caseCheckpoint.current:null;
-      const resume=previous?.mode==="teste"&&unfinishedGeneratorStages(previous)>0?previous:null;
-      if(!resume){
-        if(!casePreparation||!("prepared" in casePreparation))
-          throw Error(casePreparation&&"error" in casePreparation?casePreparation.error:
-            "Não foi possível preparar os casos.");
-        const packed=casePreparation.prepared;
-        if((packed.task.needsReview||packed.requirements?.needsReview)&&
-          (semanticCases.enabled?!semanticCases.ready:!compactApprovedCases))
-          throw Error("Revise e autorize os contextos preparados antes de enviar.");
-      }
-      const packed=casePreparation&&"prepared" in casePreparation?
-        casePreparation.prepared:null;
-      const sentTask=resume?.task??(semanticCases.enabled&&semanticCases.ready&&semanticCases.digest?
-        semanticCases.digest.task:packed?.task.text??"");
-      const sentRequirements=resume?.requirements??(semanticCases.enabled&&semanticCases.ready&&semanticCases.digest?
-        semanticCases.digest.requirements:packed?.requirements?.text??"");
-      if(!resume){caseSourceKey.current=caseInputKey;caseCheckpoint.current=null;setCasePending(0);}
+      if(!previous){caseSourceKey.current=caseInputKey;caseCheckpoint.current=null;setCasePending(plan.parts.length);}
       setCaseReview(false);
-      setWork({kind:"cases",phase:1,detail:resume?
-        "Retomando as etapas pendentes sem reenviar as concluídas.":
-        "Aguardando a NVIDIA elaborar novos cenários, variações e regressões por etapas."});
-      const response=await generateBatchedWithNvidia("teste",sentTask,sentRequirements,{
-        checkpoint:resume,signal:abort.signal,onWait:setQuotaWait,
-        onCheckpoint:cp=>{caseCheckpoint.current=cp;setCasePending(unfinishedGeneratorStages(cp));},
+      setWork({kind:"cases",phase:1,detail:previous?
+        "Retomando as partes pendentes sem reenviar as concluídas.":
+        "Analisando as fontes da TF em partes independentes."});
+      const existing=cases.map(item=>({
+        source_index:item.titulo,titulo:item.titulo,passos:item.passos,
+        esperado:item.esperado,observacoes:item.observacoes,selected:false
+      }));
+      const response=await generateCasesBySource(plan,{
+        checkpoint:previous,existing,signal:abort.signal,onWait:setQuotaWait,
+        onCheckpoint:cp=>{
+          caseCheckpoint.current=cp;
+          setCasePending(plan.parts.filter(part=>!cp.complete[part.id]).length);
+        },
+        onProgress:progress=>setWork({kind:"cases",phase:2,
+          detail:"Partes analisadas: "+progress.complete+" de "+progress.total+
+            (progress.failed?" · "+progress.failed+" com falha":""),
+          current:progress.complete,total:progress.total}),
         onPreview:preview=>{
           setStreamText(preview);
           if(preview.trim())setWork(current=>current?.kind==="cases"?
-            {...current,phase:2,detail:"Recebendo e preservando os cenários gerados."}:current);
-        },
-        onProgress:progress=>setWork({kind:"cases",phase:progress.continuation?2:1,
-          detail:(progress.continuation?"Continuando trecho da etapa ":"Aguardando a NVIDIA elaborar novos cenários. Etapa ")+
-            (progress.index+1)+" de "+progress.total+" — "+progress.stage+".",
-          current:progress.completed,total:progress.total})
+            {...current,phase:2,detail:"Recebendo e validando cenários por parte."}:current);
+        }
       });
-      setWork({kind:"cases",phase:3,detail:"Validando títulos, passos, resultados e repetições."});
-      const generated=normalizeDraft({cenarios:parseGeneratedCases(response.text)});
+      setWork({kind:"cases",phase:3,detail:"Validando títulos, passos, resultados e duplicidades."});
+      const generated=normalizeDraft({cenarios:response.cases.map(item=>({
+        titulo:item.titulo,passos:item.passos,esperado:item.esperado,
+        observacoes:item.observacoes
+      }))});
       const full=freshTaskAiScenarios(generated,[],true);
       const fresh=freshTaskAiScenarios(generated,cases,true);
-      const recoverySnapshots=new Map(recoveredSnapshots.current);
-      setCases(current=>{
-        const byTitle=new Map(full.map(item=>[keyOf(item),item]));
-        const upgraded=current.map(item=>{
-          const key=keyOf(item),complete=byTitle.get(key);
-          // Never overwrite a recovered proposal edited by the QA.
-          return complete&&recoverySnapshots.get(key)===JSON.stringify(item)?
-            {...complete,selected:item.selected}:item;
-        });
-        return addUnique(upgraded,full);
-      });
-      recoveredSnapshots.current.clear();
-      caseCheckpoint.current=null;caseSourceKey.current=null;setCasePending(0);
+      setCases(current=>addUnique(current,full));
+      const pending=plan.parts.length-response.complete;
+      setCasePending(pending);
+      if(response.allDone){caseCheckpoint.current=null;caseSourceKey.current=null;setCasePending(0);}
       setCaseReview(Boolean(cases.length||full.length));
-      setNotice(fresh.length?
+      const resultNotice=fresh.length?
         fresh.length+" caso(s) novo(s) identificados. Revise antes de finalizar.":
         full.length?"Geração concluída. Revise os casos recuperados antes de salvar.":
-        "Nenhum caso novo e válido foi encontrado. Revise os requisitos.");
+        "Nenhum caso novo e válido foi encontrado. Revise as fontes e requisitos.";
+      setNotice(resultNotice+(pending?
+        " "+pending+" parte(s) falharam e podem ser retomadas sem repetir as concluídas.":""));
     }catch(reason){
       const cp=caseSourceKey.current===caseInputKey?caseCheckpoint.current:null;
-      const recovered=cp?recoverInterruptedWizardCases(cp,cases):[];
-      if(recovered.length){
-        const alreadyKnown=new Set(cases.map(keyOf));
-        for(const item of recovered)
-          if(!alreadyKnown.has(keyOf(item)))
-            recoveredSnapshots.current.set(keyOf(item),JSON.stringify(item));
-        setCases(current=>addUnique(current,recovered));
-        setCaseReview(true);
-        setNotice(recovered.length+" caso(s) recuperado(s) da resposta interrompida, "+
-          "desmarcados para revisão. Nada será salvo automaticamente.");
-      }
-      const pending=cp?unfinishedGeneratorStages(cp):0;setCasePending(pending);
+      const pending=cp&&casePreparation&&"parts" in casePreparation?
+        casePreparation.parts.filter(part=>!cp.complete[part.id]).length:0;
+      setCasePending(pending);
+      if(cases.length)setCaseReview(true);
       setError((abort.signal.aborted?"Geração cancelada.":
         reason instanceof Error?reason.message:"Não foi possível gerar os casos.")+
-        (pending?" O texto recebido foi preservado nesta sessão. "+
-          "Retome as "+pending+" etapa(s) pendentes sem repetir as concluídas.":""));
+        (pending?" "+pending+" parte(s) permanecem pendentes. Retome sem repetir as concluídas.":""));
     }finally{setGenerating(false);controller.current=null;setWork(null);setQuotaWait(null);}
   }
   function editCase(index:number,patch:Partial<SuggestedScenario>){
@@ -627,9 +591,6 @@ export function NewTaskWizard({open,userId,onClose,onCreated}:Props) {
           <span>{title}</span>
         </span>)}
     </div>
-    <div className="qa-wizard-save-hint"><ShieldCheck size={15} aria-hidden="true"/>
-      A TF será salva somente após a finalização.
-    </div>
     {work&&(work.kind!=="task"||step!==1)&&<section className="qa-wizard-work" data-process={work.kind}>
       <div className="qa-wizard-work-heading">
         <span className="qa-wizard-work-icon"><LoaderCircle aria-hidden="true" size={20}/></span>
@@ -641,30 +602,14 @@ export function NewTaskWizard({open,userId,onClose,onCreated}:Props) {
           onClick={()=>controller.current?.abort()}>Cancelar</button>}
       </div>
       <AiQuotaWait state={quotaWait} onCancel={()=>controller.current?.abort()}/>
-      {work.kind==="task"&&<AiBusyStatus
-        title={work.phase===1?"NVIDIA: extraindo campos":"NVIDIA: preparando revisão"}
-        detail="O texto integral é dividido automaticamente; até dois blocos são verificados em paralelo. Os casos ficam para a etapa 3."/>}
-      <div className="qa-wizard-activity-track" aria-hidden="true"><span/></div>
-      {work.kind==="task"&&work.total!==undefined&&work.total>0&&
+      {work.total!==undefined&&work.total>0&&<>
         <progress className="qa-wizard-block-progress" max={work.total}
           value={Math.min(work.total,work.current??0)}
-          aria-label="Partes da TF analisadas"/>}
-      <ol className="qa-wizard-work-steps" aria-label="Etapas do processamento">
-        {WORK_STEPS[work.kind].map((label,index)=><li key={label}
-          className={index<work.phase?"is-complete":index===work.phase?"is-active":""}>
-          {index<work.phase?<CheckCircle2 size={15} aria-hidden="true"/>:
-            index===work.phase?<LoaderCircle size={15} aria-hidden="true"/>:
-              <span className="qa-wizard-work-dot" aria-hidden="true"/>}
-          <span>{label}</span>
-        </li>)}
-      </ol>
-      {work.total!==undefined&&work.total>0&&
-        <p className="qa-wizard-work-metric">
-          {work.kind==="task"?"Blocos verificados":
-            work.kind==="cases"?"Etapas da geração":
-            (work.kind==="files"?"Lendo":"Registrando")+" arquivo"+(work.total>1?"s":"")} ·
-          {" "+Math.min(work.current??0,work.total)+" de "+work.total}
-        </p>}
+          aria-label={work.kind==="task"?"Partes da TF analisadas":"Andamento do processamento"}/>
+        <p className="qa-wizard-work-metric" role="status">
+          {Math.min(work.total,work.current??0)} de {work.total} etapas concluídas
+        </p>
+      </>}
       {work.kind==="cases"&&streamText.length>0&&<p className="qa-wizard-work-metric">
         {streamText.length.toLocaleString("pt-BR")} caracteres recebidos
         {caseHeadingsReceived>0?" · "+caseHeadingsReceived+" cenário(s) encontrados no texto recebido":""}
@@ -674,10 +619,7 @@ export function NewTaskWizard({open,userId,onClose,onCreated}:Props) {
     {step===1&&<section className="qa-wizard-step qa-wizard-step--task stack">
       <div className="qa-wizard-section-intro">
         <span className="qa-wizard-section-mark"><FileText size={18} aria-hidden="true"/></span>
-        <div><span className="qa-wizard-kicker">01 · ORIGEM</span>
-          <h3 id="qa-wizard-stage-heading" tabIndex={-1}>Conteúdo da tarefa</h3>
-          <p>Cole o texto ou anexe um arquivo. A divisão em partes é automática.</p>
-        </div>
+        <div><h3 id="qa-wizard-stage-heading" tabIndex={-1}>Conteúdo da tarefa</h3></div>
       </div>
       <div className="qa-wizard-source-panel qa-wizard-source-panel--compact">
         <div className="qa-wizard-source-label">
@@ -694,18 +636,19 @@ export function NewTaskWizard({open,userId,onClose,onCreated}:Props) {
           <p>TXT, MD, PDF ou DOCX · até 10 MB por arquivo</p>
         </div>
       </div>
-      <TaskFieldChunkPanel chunks={taskChunks} results={taskChunkResults}
-        statuses={taskChunkStatuses} running={analyzing}
-        quotaWait={quotaWait} onCancel={()=>controller.current?.abort()}/>
+      {taskChunks.length>0&&<details className="qa-wizard-more qa-wizard-blocks-compact" open={analyzing||undefined}>
+          <summary>Partes do texto ({Object.keys(taskChunkResults).length}/{taskChunks.length})</summary>
+          <TaskFieldChunkPanel chunks={taskChunks} results={taskChunkResults}
+            statuses={taskChunkStatuses} running={analyzing}
+            quotaWait={quotaWait} onCancel={()=>controller.current?.abort()}/>
+        </details>}
       {taskContextLength>250000&&<p className="text-error" role="alert">
         O limite de análise por tarefa é de 250.000 caracteres.
       </p>}
        <div className="qa-wizard-ai-panel qa-wizard-ai-panel--compact">
         <div className="qa-wizard-ai-panel-title">
           <Sparkles size={17} aria-hidden="true"/>
-          <div><strong>Gerar dados com a NVIDIA</strong>
-            <p>Os resultados poderão ser revisados antes de salvar.</p>
-          </div>
+          <div><strong>Preencher com IA</strong></div>
         </div>
         <label className="qa-wizard-consent">
           <input type="checkbox" checked={consentTask} disabled={busy||!taskContextLength}
@@ -749,10 +692,7 @@ export function NewTaskWizard({open,userId,onClose,onCreated}:Props) {
     {step===2&&<section className="qa-wizard-step stack">
       <div className="qa-wizard-section-intro">
         <span className="qa-wizard-section-mark"><ClipboardList size={18} aria-hidden="true"/></span>
-        <div><span className="qa-wizard-kicker">02 · CONFERÊNCIA</span>
-          <h3 id="qa-wizard-stage-heading" tabIndex={-1}>Revise os dados da TF</h3>
-          <p>Confira as informações principais. Dados técnicos e evidências ficam disponíveis abaixo.</p>
-        </div>
+        <div><h3 id="qa-wizard-stage-heading" tabIndex={-1}>Revise os dados da TF</h3></div>
       </div>
       <div className="qa-wizard-review-indicator">
         <CheckCircle2 size={17} aria-hidden="true"/>
@@ -855,13 +795,7 @@ export function NewTaskWizard({open,userId,onClose,onCreated}:Props) {
     {step===3&&<section className="qa-wizard-step stack">
       <div className="qa-wizard-section-intro">
         <span className="qa-wizard-section-mark"><FileCheck2 size={18} aria-hidden="true"/></span>
-        <div><span className="qa-wizard-kicker">03 · COBERTURA</span>
-          <h3 id="qa-wizard-stage-heading" tabIndex={-1}>
-            {caseReview?"Revisar casos sugeridos":"Gerar casos de teste"}</h3>
-          <p>{caseReview
-            ?"Confira o que a IA criou, ajuste e selecione os casos antes de gravar."
-            :"Gere casos fundamentados na TF e nos requisitos, sem repetir cenários."}</p>
-        </div>
+        <div><h3 id="qa-wizard-stage-heading" tabIndex={-1}>{caseReview?"Revisar casos sugeridos":"Gerar casos de teste"}</h3></div>
       </div>
       {canResumeCases&&!generating&&<div className="qa-wizard-existing" role="status">
         <FileText size={16} aria-hidden="true"/>
@@ -900,22 +834,17 @@ export function NewTaskWizard({open,userId,onClose,onCreated}:Props) {
         </div>
       </div>
       {casePreparation&&"error" in casePreparation&&<p role="alert" className="notice error">{casePreparation.error}</p>}
-      {casePreparation&&"prepared" in casePreparation&&
-        (casePreparation.prepared.task.needsReview||casePreparation.prepared.requirements?.needsReview)&&
-        <SemanticPreparationPanel semantic={semanticCases} authorized={consentCases} disabled={busy}/>}
-      {!semanticCases.enabled&&casePreparation&&"prepared" in casePreparation&&<ContextPreparationPanel
-        items={[
-          {label:"TF",result:casePreparation.prepared.task,original:casePreparation.originalTask},
-          ...(casePreparation.prepared.requirements?[{label:"Requisitos",
-            result:casePreparation.prepared.requirements,original:casePreparation.originalRequirements}]:[])
-        ]}
-        acknowledged={compactApprovedCases} onAcknowledge={setCompactApprovedCases} disabled={busy}/>}
+      {casePreparation&&"parts" in casePreparation&&<div className="qa-wizard-existing" role="status">
+        <FileText size={16}/>
+        <span>{casePreparation.sourceCount} fonte(s) · {casePreparation.parts.length} parte(s) · {casePreparation.chars.toLocaleString("pt-BR")} caracteres. As fontes serão analisadas integralmente em blocos, sem resumo intermediário.</span>
+      </div>}
+      {casePreparation&&"warnings" in casePreparation&&casePreparation.warnings.length>0&&<div className="notice warning">
+        {casePreparation.warnings.map((warning,index)=><p key={index}>{warning}</p>)}
+      </div>}
       <div className="qa-wizard-ai-panel">
         <div className="qa-wizard-ai-panel-title">
           <Sparkles size={17} aria-hidden="true"/>
-          <div><strong>Cobertura sugerida pela IA</strong>
-            <p>Fluxos positivos, negativos, alternativos e regressões quando previstos nos documentos.</p>
-          </div>
+          <div><strong>Gerar casos com IA</strong></div>
         </div>
         <label className="qa-wizard-consent">
           <input type="checkbox" checked={consentCases} disabled={busy}
@@ -923,10 +852,7 @@ export function NewTaskWizard({open,userId,onClose,onCreated}:Props) {
           Autorizo enviar o contexto da TF e os requisitos à NVIDIA para gerar casos.
         </label>
         <Button className="qa-wizard-primary" isDisabled={busy||!consentCases||
-          !casePreparation||!("prepared" in casePreparation)||
-          ((casePreparation.prepared.task.needsReview||
-            casePreparation.prepared.requirements?.needsReview)&&
-            (semanticCases.enabled?!semanticCases.ready:!compactApprovedCases))}
+          !casePreparation||!("parts" in casePreparation)}
           onPress={()=>void generateCases()}>
           {generating?<LoaderCircle size={17} className="qa-wizard-spinner" aria-hidden="true"/>:
             <Sparkles size={17} aria-hidden="true"/>}

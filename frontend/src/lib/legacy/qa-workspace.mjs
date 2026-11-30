@@ -59,6 +59,32 @@ export function hasCompleteGeneratedCase(item){
     hasMeaningfulCaseValue(item.passos)&&hasMeaningfulCaseValue(item.esperado));
 }
 
+/** Build the copy-ready format used to paste a single case into external test sites. */
+export function formatGeneratedCaseForCopy(item, scenarioNumber = 1) {
+  const number = String(Math.max(1, Number(scenarioNumber) || 1)).padStart(2, '0');
+  const title = text(item?.titulo) || 'Caso sem título';
+  let stepNumber = 0;
+  const steps = formatNumberedCaseSteps(item?.passos)
+    .split(/\r?\n/).map(line => line.trim()).filter(Boolean)
+    .map(line => {
+      const numbered = line.match(/^\d+[.)]\s+(.*)$/);
+      if (numbered) return (++stepNumber) + '. ' + numbered[1];
+      if (/^[-*•]\s+/.test(line)) return '   ' + line;
+      if (stepNumber === 0) return (++stepNumber) + '. ' + line;
+      return '   ' + line;
+    });
+  const expected = text(item?.esperado);
+  return [
+    'CENÁRIO ' + number + ' - ' + title,
+    '',
+    'Passos',
+    ...steps,
+    '',
+    'Resultado esperado',
+    expected
+  ].join('\n').trim();
+}
+
 export function parseGeneratedCases(markdown) {
   const raw = String(markdown ?? '').replace(/\r\n?/g, '\n');
   const headers = [...raw.matchAll(/^##[ \t]+Cen[aá]rio\b([^\n]*)$/gim)];
