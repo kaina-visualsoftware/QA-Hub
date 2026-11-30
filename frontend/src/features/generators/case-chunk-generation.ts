@@ -1,6 +1,6 @@
 import {generateWithNvidia} from "./stream";
 import type {GeneratorBatchRequest} from "./stream";
-import {hasCompleteGeneratedCase,onlyNewScenarioCandidates,parseGeneratedCases}
+import {hasCompleteGeneratedCase,onlyNewScenarioCandidates,parseGeneratedCases,scenarioIdentity}
  from "../../lib/legacy/qa-workspace.mjs";
 import type {GeneratedCase} from "../../lib/legacy/qa-workspace.mjs";
 import type {CasePlan,CasePart} from "./case-source-plan";
@@ -39,17 +39,14 @@ export function casePartStatus(plan:CasePlan,cp:CasePartsCheckpoint,active:strin
 }
 export function caseResult(plan:CasePlan,cp:CasePartsCheckpoint,existing:GeneratedCase[]=[]){
  const chunks=plan.parts.flatMap(part=>cp.complete[part.id]?.cases??[]);
- // Identical actions and expectations are the same test even if the model
- // invents a different heading. Do not collapse merely similar scenarios.
- const norm=(value:string)=>value.normalize("NFKC")
-  .replace(/\s+/g," ").trim().toLocaleLowerCase("pt-BR");
- const footprint=(item:Pick<GeneratedCase,"passos"|"esperado">)=>
-  norm(item.passos)+"\u241f"+norm(item.esperado);
- const seen=new Set(existing.map(footprint));
+ // Use the same full identity as the parser: title + steps + expected result.
+ // Different requirements may legitimately describe distinct cases with
+ // similar steps; only exact scenario duplicates should be removed.
+ const seen=new Set(existing.map(scenarioIdentity));
  const distinct=onlyNewScenarioCandidates(chunks,existing)
   .filter(item=>{
    if(/^cen[áa]rio\s*\d+$/i.test(item.titulo.trim()))return false;
-   const key=footprint(item);
+   const key=scenarioIdentity(item);
    if(seen.has(key))return false;
    seen.add(key);return true;
   });
@@ -108,7 +105,11 @@ export async function generateCasesBySource(plan:CasePlan,{
     const parsed=parseGeneratedCases(raw);
     const usable=onlyNewScenarioCandidates(parsed,existing)
      .filter(item=>hasCompleteGeneratedCase(item)&&
-      !/^cen[áa]rio\s*\d+$/i.test(item.titulo.trim()));
+      !/^cen[áa]rio\s*\d+$/i.test(item.titulo.trim()))
+     // source_index restarts at 1 in every AI response. Namespace it with the
+     // deterministic source-part ID so the database idempotency key is unique
+     // across parts and remains stable when a checkpoint is resumed.
+     .map(item=>({...item,source_index:part.id+":"+String(item.source_index)}));
     if(!usable.length&&!noCases.test(raw))
      throw Error("A NVIDIA não retornou cenários completos com títulos descritivos para esta parte.");
     cp.complete[part.id]={raw,cases:usable};
