@@ -409,7 +409,9 @@ export default function GeneratorPanel({ task, userId, scenarios, mode, onBusyCh
       if(!resume){scenarioCheckpoint.current=null;setRaw("");setContent("");
         setTruncated(false);}
       const response=await generateCasesBySource(latest,{
-        checkpoint:prior,existing:scenarios.map(sc=>({
+        // A completed checkpoint must never be reused by "Gerar novamente":
+        // otherwise every part is considered done and no new AI call happens.
+        checkpoint:resume?prior:null,existing:scenarios.map(sc=>({
           source_index:sc.id,titulo:sc.titulo,passos:sc.passos,
           esperado:sc.esperado,observacoes:sc.observacoes,selected:false
         })),signal:abort.signal,
