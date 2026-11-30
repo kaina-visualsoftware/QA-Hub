@@ -112,6 +112,12 @@ try{
   const first=guided.getByRole("group",{name:"Registrar resultado de Venda sem desconto"});
   await first.waitFor();
   assert.equal(mutations.length,0,"Opening guided view cannot save any result");
+  await page.context().grantPermissions(["clipboard-read","clipboard-write"]);
+  await guided.getByRole("button",{name:"Copiar caso de teste"}).click();
+  const copied=await page.evaluate(()=>navigator.clipboard.readText());
+  assert.match(copied,/^CENÁRIO \d+ - Venda sem desconto/);
+  assert.match(copied,/Passos[\s\S]*Resultado esperado/);
+  await page.getByText("Caso de teste copiado para a área de transferência.").waitFor();
 
   mkdirSync("artifacts/f1-guided",{recursive:true});
   await page.addScriptTag({path:"node_modules/axe-core/axe.min.js"});

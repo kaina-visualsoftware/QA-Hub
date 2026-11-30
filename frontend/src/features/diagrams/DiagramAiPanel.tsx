@@ -1,7 +1,7 @@
 import {useEffect,useMemo,useRef,useState} from "react";
 import {useQuery} from "@tanstack/react-query";
 import {Button} from "@heroui/react";
-import {WandSparkles,Wrench,FileText,CheckCircle2,AlertCircle,ShieldCheck} from "lucide-react";
+import {WandSparkles,Wrench,FileText,CheckCircle2,AlertCircle} from "lucide-react";
 import {ToastNotice} from "../../components/ui/Toasts";
 import "./diagram-composer.css";
 import {AiBusyStatus} from "../../components/ui/AiBusyStatus";
@@ -171,7 +171,7 @@ export function DiagramAiPanel({task,scenarios,userId,onDraft,repairRequest,onRe
   return <section className="qa-diagram-ai qa-diagram-quick qa-diagram-form" aria-labelledby="diagram-ai-heading" aria-busy={processing}>
     <header className="qa-diagram-form-heading">
       <h3 id="diagram-ai-heading" tabIndex={-1}>Criar diagrama com IA</h3>
-      <p>Defina a origem e o modelo. Depois revise o resumo antes de gerar o fluxo.</p>
+      <p>Escolha a origem e o modelo. O resumo pode ser revisado antes de gerar.</p>
     </header>
     {!own&&<p role="alert" className="notice error">Somente o autor pode gerar diagramas desta TF.</p>}
     <div className={"qa-diagram-form-layout"+(mode==="text"?" is-text":"")}>
@@ -214,8 +214,6 @@ export function DiagramAiPanel({task,scenarios,userId,onDraft,repairRequest,onRe
             ["Pendentes",counts?.pending??0],["Requisitos aprovados",counts?.requirements??0]
           ] as const).map(([label,count])=><div key={label}><dt>{label}</dt><dd>{count}</dd></div>)}
         </dl>
-        <p className="qa-diagram-context-note">Todos os cenários e resultados serão considerados, sem seleção manual.
-          A análise será feita em {counts?.parts??0} parte(s) e pode consumir mais de uma geração NVIDIA.</p>
         <details className="qa-diagram-payload"><summary>Conferir todos os dados utilizados</summary>
           <textarea readOnly aria-label="Contexto completo da TF" rows={6} value={evidence.source}/>
         </details>
@@ -234,13 +232,14 @@ export function DiagramAiPanel({task,scenarios,userId,onDraft,repairRequest,onRe
       <div className="qa-diagram-summary-verified"><AlertCircle size={16} aria-hidden="true"/>{counts&&coverageLine(counts)}</div>
     </section>}
     <footer className="qa-diagram-submit-area">
-      <label className="qa-diagram-form-consent"><input type="checkbox" checked={consent} disabled={!own||processing} onChange={e=>setConsent(e.target.checked)}/>
-        <span>Autorizo enviar {mode==="task"?"os dados da TF":"este texto"} à NVIDIA.</span>
-      </label>
+      {!processing&&<label className="qa-diagram-form-consent">
+        <input type="checkbox" checked={consent} disabled={!own} onChange={e=>setConsent(e.target.checked)}
+          aria-label={mode==="task"?"Autorizo enviar os dados da TF à NVIDIA.":"Autorizo enviar este texto à NVIDIA."}/>
+        <span>Permitir envio {mode==="task"?"dos dados da TF":"deste texto"} à NVIDIA</span>
+      </label>}
       {processing?<AiBusyStatus title={summarizing?"Preparando um resumo fiel da TF":"Gerando o fluxograma"}
         detail={summarizing?summaryProgress||"Organizando os documentos e cenários.":"Aguardando a NVIDIA e validando a sintaxe antes de abrir a prévia."}/>:
         <div className="qa-diagram-submit-actions">
-          <p>{mode==="task"&&!summary?"Primeiro prepare o resumo. Você poderá revisá-lo antes de gerar o diagrama.":"Confira o conteúdo antes de gerar. O resultado será aberto para revisão."}</p>
           <div className="qa-diagram-submit-buttons">
             {mode==="task"&&<Button variant={summary?"secondary":"primary"} isDisabled={!canSummarize} onPress={()=>void summarize()}>
               <FileText size={17} aria-hidden="true"/>{summary?"Resumir novamente com IA":"Resumir TF com IA"}
@@ -260,7 +259,6 @@ export function DiagramAiPanel({task,scenarios,userId,onDraft,repairRequest,onRe
     </details><button type="button" className="secondary-link" disabled={!own||processing} onClick={()=>{
       if(onDraft(invalidGenerated.code,mode))setMessage("Código transferido para edição manual.");
     }}>Editar código manualmente</button></div>}
-    <p className="qa-diagram-privacy-note"><ShieldCheck size={15} aria-hidden="true"/> O diagrama só será salvo na tarefa após sua confirmação na prévia.</p>
     <ToastNotice message={message} tone="success"/>
   </section>;
 }
