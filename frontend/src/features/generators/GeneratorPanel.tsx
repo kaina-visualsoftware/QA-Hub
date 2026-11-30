@@ -17,7 +17,7 @@ import {
 } from "../../lib/legacy/qa-requirements-context.mjs";
 import {
   attachReviewedCases, markScenarioDuplicates, onlyNewScenarioCandidates, parseGeneratedCases,
-  hasCompleteGeneratedCase, formatNumberedCaseSteps
+  hasCompleteGeneratedCase, formatNumberedCaseSteps, formatGeneratedCaseForCopy
 } from "../../lib/legacy/qa-workspace.mjs";
 import type { GeneratedCase } from "../../lib/legacy/qa-workspace.mjs";
 import {
@@ -1088,11 +1088,27 @@ export default function GeneratorPanel({ task, userId, scenarios, mode, onBusyCh
                   </span>
                 </label>
               </div>
-              <button type="button" className="qa-revision-case-btn"
-                disabled={revisionBusy||busySave||auditBusy||generating||!revisionConsent||!!revisionProposal}
-                onClick={()=>void requestRevision("test_case",item.caseIndex)}>
-                {revisionBusy?"Revisando…":"Regerar apenas este caso"}
-              </button>
+              <div className="qa-ai-case-actions">
+                <button type="button" className="qa-revision-case-btn"
+                  disabled={revisionBusy||busySave||auditBusy||generating||!revisionConsent||!!revisionProposal}
+                  onClick={()=>void requestRevision("test_case",item.caseIndex)}>
+                  {revisionBusy?"Revisando…":"Regerar apenas este caso"}
+                </button>
+                <button type="button" className="qa-revision-case-btn"
+                  disabled={generating||busySave}
+                  onClick={async()=>{
+                    setMessage("");setError("");
+                    try{
+                      await navigator.clipboard.writeText(
+                        formatGeneratedCaseForCopy(item,index+1));
+                      setMessage("Caso copiado para a área de transferência.");
+                    }catch{
+                      setError("Não foi possível copiar o caso. Verifique a permissão de área de transferência do navegador.");
+                    }
+                  }}>
+                  <Clipboard size={14} aria-hidden="true"/> Copiar caso estruturado
+                </button>
+              </div>
               <div className="qa-ai-case-preview">
                 <p className="qa-ai-steps-preview"><b>Passos</b>
                   <span>{formatNumberedCaseSteps(item.passos).slice(0,360)}{item.passos.length>360?"…":""}</span>
