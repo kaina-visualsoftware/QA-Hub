@@ -33,10 +33,6 @@ import {
   prepareRequirementFile, registerRequirementFile
 } from "../requirements/requirements-data";
 import type { PreparedFile } from "../requirements/requirements-data";
-import {
-  discardNewTaskDraft, loadNewTaskDraft, saveNewTaskDraft
-} from "./local-draft";
-
 const blank = (): TaskDraft => ({
   titulo: "", descricao: "", codigo: "", tipo_teste: "BUILD", sistema: "",
   versao: "", ambiente: "", base_teste: "", empresa: "", testador: "",
@@ -111,8 +107,6 @@ export function NewTaskWizard({open,userId,onClose,onCreated}:Props) {
   const [error,setError] = useState("");
   const [notice,setNotice] = useState("");
   const [draftErrors,setDraftErrors] = useState<Record<string,string>>({});
-  const [remember,setRemember] = useState(false);
-  const [recoverable,setRecoverable] = useState<ReturnType<typeof loadNewTaskDraft>>(null);
   const [streamText,setStreamText] = useState("");
   const [casePending,setCasePending] = useState(0);
   const [work,setWork]=useState<WorkStatus|null>(null);
@@ -168,14 +162,13 @@ export function NewTaskWizard({open,userId,onClose,onCreated}:Props) {
   const busy=reading||analyzing||generating||finishing;
 
   useEffect(()=>{
-    if(open && !wasOpen.current) setRecoverable(loadNewTaskDraft(userId));
     if(!open && wasOpen.current) {
       controller.current?.abort();
       setStep(1);setCaseReview(false);setSourceText("");setTaskFiles([]);setRequirementFiles([]);
       setRequirementText("");setDraft(blank());setCases([]);
       setConsentTask(false);setConsentCases(false);setAiUsed(false);
       setError("");setNotice("");setDraftErrors({});setStreamText("");setWork(null);setQuotaWait(null);
-      setRemember(false);setRecoverable(null);automaticallyFilled.current={};
+      automaticallyFilled.current={};
       taskCheckpoint.current=null;setTaskPending(0);setTaskPartial(false);
       setTaskChunkResults({});setTaskChunkStatuses({});
       caseCheckpoint.current=null;caseSourceKey.current=null;
@@ -197,21 +190,6 @@ export function NewTaskWizard({open,userId,onClose,onCreated}:Props) {
     });
     return ()=>cancelAnimationFrame(frame);
   },[open,step]);
-
-  useEffect(()=>{
-    if(!open || !remember || !userId)return;
-    const id=setTimeout(()=>{
-      saveNewTaskDraft(userId,{...draft,descricao:sourceText});
-    },350);
-    return ()=>clearTimeout(id);
-  },[open,remember,userId,draft,sourceText]);
-
-  useEffect(()=>{
-    if(!open||!remember||!userId)return;
-    const flush=()=>saveNewTaskDraft(userId,{...draft,descricao:sourceText});
-    window.addEventListener("pagehide",flush);
-    return ()=>window.removeEventListener("pagehide",flush);
-  },[open,remember,userId,draft,sourceText]);
 
   function close(){
     if(busy)return;
@@ -512,7 +490,6 @@ export function NewTaskWizard({open,userId,onClose,onCreated}:Props) {
         try{await addExtractedScenarios(created.id,userId,selected);}
         catch(reason){warnings.push("Casos de teste: "+(reason as Error).message);}
       }
-      if(remember)discardNewTaskDraft(userId);
       await onCreated(created.id,warnings.join(" | "));
     }catch(reason){setError(reason instanceof Error?reason.message:"Não foi possível salvar a TF.");}
     finally{setFinishing(false);setWork(null);}
@@ -668,25 +645,6 @@ export function NewTaskWizard({open,userId,onClose,onCreated}:Props) {
             disabled={busy} onClick={continueManual}>Continuar manualmente</button>
         </div>
       </div>
-      {recoverable&&<div className="qa-wizard-recover">
-        <strong>Rascunho da sessão anterior</strong>
-        <p>Você pode recuperar o texto e os campos guardados nesta aba. Os arquivos devem ser selecionados novamente.</p>
-        <Button size="sm" variant="secondary" isDisabled={busy}
-          onPress={()=>{
-            setSourceText(recoverable.fields.descricao);
-            setDraft(current=>({...current,...recoverable.fields,descricao:recoverable.fields.descricao}));
-            setRemember(true);setRecoverable(null);setConsentTask(false);
-          }}>Recuperar rascunho</Button>
-        <Button size="sm" variant="secondary" onPress={()=>{discardNewTaskDraft(userId);setRecoverable(null);}}>
-          Descartar
-        </Button>
-      </div>}
-      <label className="qa-wizard-draft qa-wizard-draft--compact">
-        <input type="checkbox" checked={remember} onChange={event=>{
-          setRemember(event.target.checked);
-          if(!event.target.checked)discardNewTaskDraft(userId);
-        }}/> Guardar rascunho nesta aba (somente textos, sem arquivos)
-      </label>
     </section>}
     {step===2&&<section className="qa-wizard-step stack">
       <div className="qa-wizard-section-intro">

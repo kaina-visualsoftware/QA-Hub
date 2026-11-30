@@ -2,7 +2,8 @@ import {mockF4Rpc} from "./f4-mock-rpc.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
-// Synthetic browser smoke only: no real QA records, account or Supabase calls.
+// Synthetic browser smoke: the wizard must never keep a local copy of typed
+// task content, so refreshing cannot leak it into a later session.
 const origin="http://127.0.0.1:4173/QA-Hub/";
 const ownerId="11111111-1111-4111-8111-111111111111";
 const user={
@@ -51,51 +52,28 @@ try{
   await page.getByRole("button",{name:"Nova TF"}).first().click();
   let wizard=page.getByRole("dialog",{name:/Nova TF — etapa/});
   await wizard.getByLabel("Informações da tarefa").fill("Linha 1\nLinha 2: dados de fixture");
-  const optIn=wizard.getByRole("checkbox",{name:/Guardar rascunho nesta aba/});
-  assert.equal(await optIn.isChecked(),false,"Draft retention must be opt-in");
-  assert.deepEqual(await page.evaluate(()=>Object.keys(sessionStorage)
-    .filter(key=>key.startsWith("qa-react-new-task-draft"))),[],
-    "No sensitive draft should be saved before opt-in");
-  await optIn.check();
-  await wizard.getByRole("button",{name:"Continuar manualmente"}).click();
-  await wizard.getByLabel("Título da tarefa").fill("Rascunho que deve sobreviver ao refresh");
-  await page.reload();
-  await page.getByRole("heading",{name:"Suas tarefas de teste"}).waitFor();
-  await page.getByRole("button",{name:"Nova TF"}).first().click();
-  wizard=page.getByRole("dialog",{name:/Nova TF — etapa/});
-  assert.equal(await wizard.getByLabel("Informações da tarefa").inputValue(),"",
-    "A saved draft must not be restored without consent");
-  await wizard.getByRole("button",{name:"Recuperar rascunho"}).click();
-  assert.equal(await wizard.getByLabel("Informações da tarefa").inputValue(),
-    "Linha 1\nLinha 2: dados de fixture");
   assert.equal(await wizard.getByRole("checkbox",{
     name:/Guardar rascunho nesta aba/
-  }).isChecked(),true);
+  }).count(),0,"Draft opt-in must be removed from the wizard");
   await wizard.getByRole("button",{name:"Continuar manualmente"}).click();
-  assert.equal(await wizard.getByLabel("Título da tarefa").inputValue(),
-    "Rascunho que deve sobreviver ao refresh");
-  await wizard.getByLabel("Título da tarefa").fill("Rascunho atualizado");
-  await page.reload();
-  await page.getByRole("heading",{name:"Suas tarefas de teste"}).waitFor();
-  await page.getByRole("button",{name:"Nova TF"}).first().click();
-  wizard=page.getByRole("dialog",{name:/Nova TF — etapa/});
-  await wizard.getByRole("button",{name:"Recuperar rascunho"}).click();
-  await wizard.getByRole("button",{name:"Continuar manualmente"}).click();
-  assert.equal(await wizard.getByLabel("Título da tarefa").inputValue(),
-    "Rascunho atualizado","Pagehide must flush pending wizard changes");
-
-  await wizard.getByRole("button",{name:"Voltar"}).click();
-  await wizard.getByRole("checkbox",{name:/Guardar rascunho nesta aba/}).uncheck();
+  await wizard.getByLabel("Título da tarefa").fill("Texto que não deve sobreviver ao refresh");
   await page.reload();
   await page.getByRole("heading",{name:"Suas tarefas de teste"}).waitFor();
   await page.getByRole("button",{name:"Nova TF"}).first().click();
   wizard=page.getByRole("dialog",{name:/Nova TF — etapa/});
   assert.equal(await wizard.getByRole("button",{name:"Recuperar rascunho"}).count(),0,
-    "Opt-out must remove the locally stored copy");
-  assert.equal(await wizard.getByLabel("Informações da tarefa").inputValue(),"");
-  assert.deepEqual(mutations,[],"Draft operations must never write to Supabase");
+    "No stale draft banner may be shown");
+  assert.equal(await wizard.getByLabel("Informações da tarefa").inputValue(),"",
+    "Typed content must not be restored after refresh");
+  await wizard.getByRole("button",{name:"Continuar manualmente"}).click();
+  assert.equal(await wizard.getByLabel("Título da tarefa").inputValue(),"",
+    "Step 2 must start empty after refresh");
+  assert.deepEqual(await page.evaluate(()=>Object.keys(sessionStorage)
+    .filter(key=>key.startsWith("qa-react-new-task-draft"))),[],
+    "The wizard must not persist typed text in sessionStorage");
+  assert.deepEqual(mutations,[],"Wizard interactions must not write to Supabase");
   assert.deepEqual(errors,[]);
   const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
-  assert.ok(overflow<=1,"Draft recovery should fit 390px viewport");
-  console.log("Opt-in tab-scoped QA draft: consent, refresh, explicit restore, flush and discard verified.");
+  assert.ok(overflow<=1,"Wizard should fit 390px viewport");
+  console.log("Wizard sem rascunho local: opt-in removido, nada persistido após refresh e sem escrita na API.");
 } finally {await browser.close();}

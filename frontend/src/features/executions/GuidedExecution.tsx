@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {ToastNotice} from "../../components/ui/Toasts";
-import { ArrowLeft, ArrowRight, Check, ClipboardList, FilePlus2, ListCheck, RotateCcw, Pencil, Trash2, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Clipboard, FilePlus2, ListCheck, RotateCcw, Pencil, Trash2, X } from "lucide-react";
 import type { ExecutionResult, Scenario, Task } from "../../lib/contracts";
 import { ScenarioEvidencePanel } from "../evidence/ScenarioEvidencePanel";
 import { scenarioStatusLabels } from "../../lib/contracts";
 import { nextAfterSaved, orderedGuideScenarios } from "./guided-selection";
+import { formatGeneratedCaseForCopy } from "../../lib/legacy/qa-workspace.mjs";
 import type { GuideScope } from "./guided-selection";
 
 type ResultStatus = ExecutionResult["status"];
@@ -134,6 +135,19 @@ export default function GuidedExecution({
             <h4>{current.titulo}</h4></div>
           <div className="qa-guided-heading-tools">
             <span className={"status-chip "+current.status}>{scenarioStatusLabels[current.status]}</span>
+            <button type="button" className="qa-guided-copy"
+              onClick={async()=>{
+                try{
+                  await navigator.clipboard.writeText(formatGeneratedCaseForCopy({
+                    titulo:current.titulo,passos:current.passos,esperado:current.esperado
+                  },current.ordem));
+                  setAnnouncement("Caso de teste copiado para a área de transferência.");
+                }catch{
+                  setError("Não foi possível copiar o caso. Verifique a permissão de área de transferência do navegador.");
+                }
+              }}>
+              <Clipboard size={15} aria-hidden="true"/> Copiar caso de teste
+            </button>
             {canManage&&<div className="qa-guided-crud-actions"
               role="group" aria-label={"Gerenciar "+current.titulo}>
               <button type="button" disabled={busy} aria-label={"Editar cenário "+current.titulo}
@@ -204,9 +218,5 @@ export default function GuidedExecution({
       </article>}
     <ToastNotice message={error} tone="error"/>
     <ToastNotice message={announcement} tone="info"/>
-    <details className="qa-progressive-details qa-guided-help">
-      <summary><ClipboardList size={14} aria-hidden="true"/> Sobre o registro dos resultados</summary>
-      <p>Os resultados são registrados após confirmação do servidor. A situação da TF não muda automaticamente.</p>
-    </details>
   </section>;
 }

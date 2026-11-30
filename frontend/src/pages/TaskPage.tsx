@@ -986,6 +986,7 @@ export default function TaskPage() {
           <div className="scenario-heading"><div><span className="eyebrow">CENÁRIO {String(scenario.ordem).padStart(2, "0")}</span>
               <h3>{scenario.titulo}</h3></div><span className={"status-chip " + scenario.status}>
                 {scenarioStatusLabels[scenario.status]}</span></div>
+          <div className="qa-scenario-toolbar">
           {own && <div className="qa-scenario-crud-actions"
             role="group" aria-label={"Gerenciar "+scenario.titulo}>
             <button type="button" onClick={()=>openScenarioEditor(scenario)}>
@@ -1006,7 +1007,9 @@ export default function TaskPage() {
               disabled={saveResult.isPending || !canExecute}
               onClick={() => choose(scenario, "nao_executado")}>Desfazer execução</button>}
           </div>
+          </div>
           {scenario.obtido && <p className="result-note"><strong>Observado:</strong> {scenario.obtido}</p>}
+          <div className="qa-scenario-meta-row">
           {own&&<ScenarioEvidenceToggle task={task} userId={userId} scenario={scenario}/>}
           <details className="scenario-details"><summary><CircleHelp size={16} /> Passos e resultado esperado</summary>
             <div><strong>Passos</strong><p style={{whiteSpace:"pre-wrap"}}>{scenario.passos ? formatNumberedCaseSteps(scenario.passos) : "Não informado"}</p></div>
@@ -1019,6 +1022,7 @@ export default function TaskPage() {
             {notes.observacoes && <div><strong>Observações</strong>
               <p style={{whiteSpace:"pre-wrap"}}>{notes.observacoes}</p></div>}
           </details>
+          </div>
         </article>;})}
       </div>
       {visible.length>visibleLimit&&<div className="qa-scenario-more">
