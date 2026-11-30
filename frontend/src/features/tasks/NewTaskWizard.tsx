@@ -103,7 +103,6 @@ export function NewTaskWizard({open,userId,onClose,onCreated}:Props) {
   const [cases,setCases] = useState<SuggestedScenario[]>([]);
   const [consentTask,setConsentTask] = useState(false);
   const [consentCases,setConsentCases] = useState(false);
-  const [compactApprovedCases,setCompactApprovedCases] = useState(false);
   const [aiUsed,setAiUsed] = useState(false);
   const [reading,setReading] = useState(false);
   const [analyzing,setAnalyzing] = useState(false);
@@ -405,13 +404,10 @@ export function NewTaskWizard({open,userId,onClose,onCreated}:Props) {
     setWork({kind:"cases",phase:0,detail:"Preparando as fontes da TF e os requisitos."});
     try{
       assertReadable(taskFiles);assertReadable(requirementFiles);
-      if(!casePreparation||!("prepared" in casePreparation))
+      if(!casePreparation||!("parts" in casePreparation))
         throw Error(casePreparation&&"error" in casePreparation?casePreparation.error:
           "Não foi possível preparar os casos.");
-      const {plan,prepared}=casePreparation;
-      if((prepared.task.needsReview||prepared.requirements?.needsReview)&&
-        (semanticCases.enabled?!semanticCases.ready:!compactApprovedCases))
-        throw Error("Revise e autorize os contextos preparados antes de enviar.");
+      const plan=casePreparation;
       const previous=caseSourceKey.current===caseInputKey?caseCheckpoint.current:null;
       if(!previous){caseSourceKey.current=caseInputKey;caseCheckpoint.current=null;setCasePending(plan.parts.length);}
       setCaseReview(false);
