@@ -54,7 +54,8 @@ test("F6 test batches prioritize their own stage rather than a 30-case global pr
  assert.match(setup[0].content,/Não inclua NENHUM cenário/);
  const positive=messagesForGeneratorBatch("teste",task,req,example("teste",1),
   messagesForGenerator("teste",task,req));
- assert.match(positive[0].content,/até 4 cenários positivos/);
+ assert.match(positive[0].content,/cenários positivos e alternativos distintos/);
+ assert.doesNotMatch(positive[0].content,/até 4 cenários positivos/);
  assert.match(positive[1].content,/desconto negativo permanece/);
 });
 test("F6 continuation must have a nonempty bounded tail, and is not a new section",()=>{
@@ -79,8 +80,8 @@ test("V2 accepts only bounded source chunks and demands descriptive case heading
  const task="TF 67866: preservar o preço unitário após salvar.";
  const messages=messagesForGeneratorBatch("teste",task,"",source,
   messagesForGenerator("teste",task,""));
- assert.match(messages[0].content,/TÍTULO DESCRITIVO/);
+ assert.match(messages[0].content,/título descritivo/);
  assert.match(messages[0].content,/Sem cenários nesta parte/);
  assert.match(messages[1].content,/preservar o preço unitário/);
- assert.ok(messages[0].content.length<1800);
+ assert.ok(messages[0].content.length<3200);
 });

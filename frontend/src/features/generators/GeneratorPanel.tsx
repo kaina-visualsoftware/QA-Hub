@@ -961,7 +961,8 @@ export default function GeneratorPanel({ task, userId, scenarios, mode, onBusyCh
           <pre>{sourcePreview}</pre>
         </details>}
       </section>
-      <Button variant="secondary" onPress={()=>controller.current?.abort()}>
+      <Button variant="secondary" className="qa-generator-abort-button"
+        onPress={()=>controller.current?.abort()}>
         Interromper e manter partes concluídas
       </Button>
     </>}

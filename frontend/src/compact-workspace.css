@@ -169,8 +169,6 @@
   .qa-task-hero-top{flex-direction:column;align-items:stretch;gap:10px}
   .qa-task-hero-controls{justify-content:flex-start}
   .qa-task-hero-controls>.status-chip{margin-right:auto;order:-1}
-  .qa-task-tabs-workspace .qa-task-tab-long{display:none}
-  .qa-task-tabs-workspace .qa-task-tab-short{display:inline}
 }
 @media(max-width:500px){
   .main-area{padding:12px}

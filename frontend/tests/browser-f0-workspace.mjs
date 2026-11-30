@@ -16,7 +16,9 @@ const task={
   tipo_teste:"BUILD",status:"em_teste",sistema:"Vendas",versao:"12.08",
   descricao:"Verificar os campos de desconto após alterações no pedido.",
   causa:"O cálculo anterior não incluía os itens desdobrados.",
-  correcao:"Revisado o rateio de descontos.",publica:false
+  correcao:"Revisado o rateio de descontos.",publica:false,
+  ambiente:"Homologação",base_teste:"Base 12.08",
+  empresa:"Visual Software",testador:"Ana QA"
 };
 const scenarios=[
   {id:"33333333-3333-4333-8333-333333333333",tarefa_id:TASK,user_id:USER,
@@ -143,7 +145,7 @@ try{
     const resources=page.getByRole("tablist",{name:"Documentos e informações de apoio"});
     assert.equal(await resources.getByRole("tab").count(),4);
     await resources.getByRole("tab",{name:"Requisitos",exact:true}).click();
-    await page.getByRole("heading",{name:"Requisitos"}).waitFor();
+    await page.getByRole("heading",{name:"Requisitos",exact:true}).waitFor();
     assert.equal(await page.getByRole("button",{name:"Gerenciar requisitos",exact:true}).count(),1,
       "Only one Importar action should appear in the resource library");
     assert.equal(await page.getByLabel("Cole a especificação, critérios de aceite ou regras de negócio").count(),0,
@@ -152,7 +154,7 @@ try{
     await page.getByRole("button",{name:"Gerenciar requisitos",exact:true}).click();
     const importDialog=page.getByRole("dialog",{name:"Importar requisitos"});
     await importDialog.waitFor();
-    assert.equal(await importDialog.getByText("Importar requisitos de texto (prévia e revisão)").count(),1);
+    assert.equal(await importDialog.getByRole("button",{name:"Organizar manualmente"}).count(),1);
     await importDialog.getByRole("button",{name:"Fechar Importar requisitos"}).click();
     await resources.getByRole("tab",{name:"Arquivos e evidências"}).click();
     await page.getByRole("heading",{name:"Documentos e fontes da TF"}).waitFor();
