@@ -1180,7 +1180,7 @@ export default function TaskPage() {
       onClose={() => { if(!deleteTaskMutation.isPending) setShowDeleteTask(false); }}
       onConfirm={() => { if(own && !deleteTaskMutation.isPending) deleteTaskMutation.mutate(); }}/>
     {showSettings && <QAModal open={showSettings} title="Estado e compartilhamento"
-      eyebrow="CONFIGURAÇÕES" size="lg" onClose={closeSettings}
+      eyebrow="CONFIGURAÇÕES" size="md" onClose={closeSettings}
       busy={updateStatus.isPending||publication.isPending||deleteTaskMutation.isPending}>
     <section className="panel mt-4" aria-label="Situação da tarefa">
       <div className="flex flex-wrap items-end gap-3">

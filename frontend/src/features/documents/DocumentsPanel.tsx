@@ -89,7 +89,7 @@ export default function DocumentsPanel({
         <p className="text-muted">Os posts e relatórios salvos são visualizados na aba Entregáveis.</p>
       </div>
     </div>
-    <div className="generator-docs mt-5">
+    <div className="generator-docs generator-docs--single mt-5">
       <div className="stack">
         <h3 className="font-semibold">Gerar relatório de execução</h3>
         <p className="text-muted text-sm">

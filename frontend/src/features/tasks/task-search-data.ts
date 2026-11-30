@@ -22,7 +22,7 @@ const statistics=z.object({
   executed:z.number().int().nonnegative(),
   statuses:z.object({
     rascunho:z.number(),em_teste:z.number(),aprovado:z.number(),
-    reprovado:z.number(),bloqueado:z.number()
+    reprovado:z.number(),bloqueado:z.number(),post:z.number().optional()
   }),
   recent:z.array(taskSchema)
 });

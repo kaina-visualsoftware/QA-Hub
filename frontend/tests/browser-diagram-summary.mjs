@@ -149,6 +149,11 @@ try{
  assert.match(diagramPrompts[0].text,/30 cenários cadastrados/);
  assert.match(diagramPrompts[0].text,/reprovados/);
  assert.deepEqual(writes,[],"Generating summaries and diagrams must not write to DB");
+ const zoomControls=dialog.getByRole("group",{name:"Zoom da visualização"});
+ await zoomControls.getByRole("button",{name:"Aumentar zoom"}).click();
+ assert.equal(await zoomControls.getByLabel("Nível de zoom").textContent(),"125%");
+ await zoomControls.getByRole("button",{name:"Voltar para 100%"}).click();
+ assert.equal(await zoomControls.getByLabel("Nível de zoom").textContent(),"100%");
  for(const width of [320,390,768,1366]){
    await page.setViewportSize({width,height:844});
    const extra=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
