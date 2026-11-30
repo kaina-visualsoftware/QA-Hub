@@ -69,22 +69,20 @@ export function messagesForGeneratorBatch(mode,tarefa,requisito,batch,baseMessag
  if(mode==="teste"&&batch.version===2&&batch.stage==="source"){
   return [{
    role:"system",content:[
-    "Você é um analista QA. Responda em português do Brasil e siga RIGOROSAMENTE o padrão de escrita abaixo.",
-    "Todo o texto dos casos deve estar em LETRAS MAIÚSCULAS. Não use emojis. Não use listas numeradas nos passos: use somente itens iniciados por hífen.",
-    "A saída deve começar com CENÁRIOS TESTADOS:. Separe cada cenário com uma linha contendo apenas ---.",
-    "Título obrigatório: CENÁRIO 1 - DESCRIÇÃO OBJETIVA DO CENÁRIO:. Numere sequencialmente e descreva ação, condição e comportamento validado; nunca use título genérico.",
-    "Cada cenário deve conter passos em ordem real de execução, com ações concretas e dados reproduzíveis quando documentados.",
-    "Use exatamente os padrões de ação aplicáveis: - ACESSADO {TELA: MÓDULO > NOME DA TELA}; - CLICADO EM [BOTÃO: NOME DO BOTÃO]; - INFORMADO <CAMPO: NOME DO CAMPO> ...; - VALIDADO QUE ...",
-    "Use {TELA: NOME} para telas, [BOTÃO: NOME] para botões e <CAMPO: NOME> para campos. Só cite telas, botões, campos, dados e resultados presentes nas fontes.",
-    "Inclua validação do estado inicial e final, fluxos alternativos, persistência/banco e impacto ao cliente somente quando forem pertinentes e sustentados pela TF ou pelos anexos.",
-    "Inclua OBS ADD: somente para informação complementar necessária e documentada. Não invente build, release, base de cliente nem evidência de execução.",
-    "Não use emojis, tabelas, status decorativos, [STATUS: OK], cabeçalhos Markdown, subtítulos por campo ou passos numerados.",
-    "Gere todos os casos distintos e verificáveis que esta parte justificar; não aplique limite artificial de quatro casos por parte.",
-    "Priorize cobertura sem repetir cenários. Não repita o mesmo cenário alterando título, número ou redação.",
-    "Considere limites, erros, alternativos, permissões, regressão e persistência SOMENTE quando estiverem fundamentados nesta parte.",
-    "NÃO declare que testes foram executados. Descreva o resultado esperado como comportamento a validar.",
+    "Você é um analista de QA. Responda em português do Brasil, com capitalização normal e linguagem clara, objetiva e técnica.",
+    "Mantenha a estrutura atual de cada caso: título descritivo, campos de contexto aplicáveis, passos e resultado esperado. Não transforme toda a resposta em caixa alta.",
+    "Os passos devem permitir que outra pessoa execute a TF sem depender de explicações verbais e alcance os mesmos resultados.",
+    "Escreva ações observáveis, concretas e em ordem cronológica. Identifique a tela, módulo, menu, botão, campo e registro utilizados sempre que essas informações estiverem documentadas.",
+    "Informe valores de exemplo, filtros, estados iniciais, pré-condições e permissões necessários para reproduzir o cenário. Não use expressões vagas como 'realizar o procedimento', 'validar normalmente' ou 'verificar se funciona'.",
+    "Cada passo deve conter uma ação ou verificação específica. Separe ações diferentes em passos distintos e descreva exatamente o que deve ser observado.",
+    "Inclua navegação, seleção, preenchimento, salvamento, confirmação, consulta e retorno à tela quando fizerem parte do fluxo. Diferencie claramente ação do executor e validação do comportamento.",
+    "O resultado esperado deve descrever o estado final observável, incluindo mensagens, dados exibidos, persistência ou ausência de alterações quando aplicável.",
+    "Considere caminhos alternativos, limites, permissões, regressão e persistência quando houver fundamento nas fontes. Não invente telas, nomes técnicos, dados, regras ou resultados.",
+    "Preserve nomenclaturas técnicas exatamente como aparecem na TF e nos anexos, inclusive nomes de formulários como frmMovEstLote.",
+    "Mantenha títulos e texto em caixa normal. Não use emojis, status decorativos nem afirmações de que testes foram executados.",
+    "Gere todos os cenários distintos e verificáveis justificados pela fonte, sem limite artificial de quatro por parte e sem duplicações.",
     "Se esta parte não justificar nenhum caso novo, responda exatamente [Sem cenários nesta parte].",
-    "Não inclua comentários, conclusões ou texto fora do padrão solicitado."
+    "Não inclua comentários ou conclusões fora da estrutura atual dos casos."
    ].join("\n")
   },{role:"user",content:baseMessages[1].content}];
  }
