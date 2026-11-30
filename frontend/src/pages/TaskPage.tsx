@@ -886,7 +886,7 @@ export default function TaskPage() {
       </div>}
     </QAModal>
     <QAModal key={task.id+"-documents"} open={showDocuments} keepMounted title="Documentos e relatório"
-      eyebrow="ENTREGÁVEIS" size="full" initialFocus="#documents-heading" onClose={()=>setShowDocuments(false)}>
+      eyebrow="ENTREGÁVEIS" size="lg" initialFocus="#documents-heading" onClose={()=>setShowDocuments(false)}>
       <Suspense fallback={<p role="status" className="notice">Carregando documentos…</p>}>
         <DocumentsPanel key={task.id} task={task} scenarios={scenarios.data || []} userId={userId}
           focusOnOpen={focusReport}/>
@@ -1180,9 +1180,10 @@ export default function TaskPage() {
       onClose={() => { if(!deleteTaskMutation.isPending) setShowDeleteTask(false); }}
       onConfirm={() => { if(own && !deleteTaskMutation.isPending) deleteTaskMutation.mutate(); }}/>
     {showSettings && <QAModal open={showSettings} title="Estado e compartilhamento"
-      eyebrow="CONFIGURAÇÕES" size="md" onClose={closeSettings}
+      eyebrow="CONFIGURAÇÕES" size="lg" onClose={closeSettings}
       busy={updateStatus.isPending||publication.isPending||deleteTaskMutation.isPending}>
-    <section className="panel mt-4" aria-label="Situação da tarefa">
+    <div className="qa-settings-grid">
+    <section className="panel" aria-label="Situação da tarefa">
       <div className="flex flex-wrap items-end gap-3">
         <label className="field" style={{ minWidth: 190 }}>Situação da TF
           <select disabled={task.user_id!==userId} value={nextStatus} onChange={(e) =>
@@ -1196,14 +1197,13 @@ export default function TaskPage() {
       <ToastNotice tone="error"
         message={updateStatus.error?.message}/>
     </section>
-    <section className="panel mt-4" aria-label="Compartilhamento público">
+    <section className="panel" aria-label="Compartilhamento público">
       <div className="section-heading">
         <div>
-
           <h2>Compartilhamento da TF</h2>
           <p className="text-muted text-sm mt-2">
-            {task.publica ? "Pública — todo o conteúdo desta TF, incluindo imagens, arquivos, requisitos, relatórios e diagramas, fica acessível sem login."
-              : "Privada — o conteúdo e todos os anexos desta TF exigem acesso autorizado."}
+            {task.publica ? "Todo o conteúdo fica acessível sem login."
+              : "O conteúdo e os anexos exigem acesso autorizado."}
           </p>
         </div>
         <span className={"status-chip " + (task.publica ? "aprovado" : "rascunho")}>
@@ -1232,8 +1232,7 @@ export default function TaskPage() {
       </p>}
       <ToastNotice message={publication.isError?publication.error.message:null} tone="error"/>
     </section>
-
-
+    </div>
     </QAModal>}
 
     {pending && <QAModal open={Boolean(pending)}
