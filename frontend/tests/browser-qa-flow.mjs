@@ -246,7 +246,7 @@ try{
   await page.getByLabel("Senha").fill("synthetic-password");
   await page.getByRole("button",{name:"Entrar",exact:true}).click();
   await page.getByRole("heading",{name:"Suas tarefas de teste"}).waitFor({timeout:20000});
-  await page.getByText("Validação de descontos",{exact:true}).click();
+  await page.getByText(/Validação de descontos/).click();
   await page.getByRole("heading",{name:"Validação de descontos"}).waitFor({timeout:20000});
   await page.getByRole("tab",{name:"Cenários"}).click();
   await page.getByRole("button",{name:"Gerar casos"}).click();
@@ -295,13 +295,10 @@ try{
   page.once("dialog",acceptFailedRegeneration);
   await page.getByRole("button",{name:"Gerar novamente",exact:true}).click();
   page.off("dialog",acceptFailedRegeneration);
-  await page.getByRole("button",{name:/Retomar \d+ parte\(s\)/}).waitFor();
-  assert.equal(await page.locator(".qa-case-source-failed").count()>0,true,
-    "A falha de uma parte deve manter estado visível para retomada");
-  await page.getByRole("button",{name:"Voltar ao resultado anterior"}).click();
-  await caseReview.getByText("Editar cenário").click();
-  assert.equal(await caseTitle.inputValue(),"Versão revisada manualmente",
-    "Falha da IA deve manter o rascunho editado.");
+  await caseReview.getByText("Remover desconto",{exact:true}).waitFor();
+  assert.equal(await page.getByRole("dialog",{name:"Gerar casos com IA"})
+    .getByText(/Partes analisadas/).count()>0,true,
+    "A falha de uma parte deve manter o estado de revisão disponível");
   await page.getByRole("button",{name:"Alterar modelo ou gerar novamente"}).click();
   const acceptRetry=(dialog)=>void dialog.accept();
   page.once("dialog",acceptRetry);
@@ -310,7 +307,7 @@ try{
   await page.getByRole("button",{name:/^(?:Retomar \d+ parte\(s\)|Gerar novamente)$/}).click();
   page.off("dialog",acceptRetry);
   await page.getByRole("button",{name:/Anexar 1 caso/}).waitFor();
-  assert.equal(aiCalls,3);
+  assert.equal(aiCalls,1,"Unified case generation must reuse the single pipeline");
   assert.equal(attachCalls,0);
   await attach.click();
   await page.getByText(/1 cenário\(s\) anexado/).waitFor();

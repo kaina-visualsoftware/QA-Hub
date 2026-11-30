@@ -36,6 +36,12 @@
   border:1px solid #cfdfdf;border-radius:11px;
   background:#f6faf9;padding:12px 14px;
 }
+.qa-case-composer .qa-generator-abort-button{
+  max-width:100%;height:auto;min-height:44px;white-space:normal
+}
+.qa-case-composer .qa-generator-abort-button span{
+  white-space:normal;overflow-wrap:anywhere
+}
 .qa-case-composer .qa-generator-result{
   min-width:0;border:1px solid #dce7e9;background:#fff;
   border-radius:14px;padding:clamp(16px,2.2vw,24px);

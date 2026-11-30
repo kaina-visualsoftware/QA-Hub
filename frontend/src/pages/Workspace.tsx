@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ToastNotice, notify } from "../components/ui/Toasts";
 import { useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
@@ -31,6 +31,7 @@ export function Workspace() {
   const [filterNotice,setFilterNotice]=useState("");
   const [filterNameError,setFilterNameError]=useState("");
   const [filterToDelete,setFilterToDelete]=useState<{id:string;nome:string}|null>(null);
+  const savedFiltersRef=useRef<HTMLDetailsElement>(null);
   useEffect(()=>{
     const timeout=setTimeout(()=>setDebouncedSearch(search),280);
     return ()=>clearTimeout(timeout);
@@ -185,7 +186,7 @@ export function Workspace() {
             </button>}
           </div>
         </details>
-      <details className="qa-saved-filter-controls">
+      <details className="qa-saved-filter-controls" ref={savedFiltersRef}>
         <summary>Filtros salvos</summary>
         <div className="qa-saved-filters-content">
           <div className="qa-saved-filter-input">
@@ -219,6 +220,7 @@ export function Workspace() {
               setSearch(saved.pesquisa);setDebouncedSearch(saved.pesquisa);
               setStatus(saved.situacao);setType(saved.tipo);
               setFilterNotice("Filtro aplicado: "+saved.nome);
+              if(savedFiltersRef.current)savedFiltersRef.current.open=false;
             }}>{saved.nome}</button>
             <button type="button" className="qa-saved-filter-remove"
               aria-label={"Excluir filtro salvo: "+saved.nome}

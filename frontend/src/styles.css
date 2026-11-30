@@ -2377,8 +2377,6 @@
     padding:7px 2px 10px;font-size:.67rem;line-height:1.2
   }
   .qa-task-tabs-workspace .qa-task-tab svg{width:17px;height:17px}
-  .qa-task-tab-long{display:none}
-  .qa-task-tab-short{display:inline}
   .qa-task-tabs-workspace .qa-task-tab-count{
     font-size:.62rem;min-width:17px;height:18px;padding:0 4px
   }

@@ -266,11 +266,12 @@ try {
       assert.equal(await dialog.getByRole("button",{name:"Fechar Gerar casos com IA"}).isDisabled(),true,
         "Close must be disabled while the API request is active");
       assert.match(await dialog.locator(".qa-generation-steps li.is-current").innerText(),/Gerar/);
-      await dialog.locator(".qa-case-processing-line").getByText(/Cenário 1/).waitFor({timeout:10000});
+      const partsRegion=dialog.getByRole("region",{name:"Partes da TF para gerar cenários"});
+      await partsRegion.getByText(/Parte 1/).waitFor({timeout:10000});
       assert.equal(await dialog.locator(".qa-case-source-status progress").count()>0,true);
       assert.equal(await dialog.locator(".qa-generation-steps li.is-current").count(),1,
         "Only one stage can be active while the API streams.");
-      assert.match(await dialog.locator(".qa-case-processing-line").innerText(),/Cenário 1/,
+      assert.match(await partsRegion.innerText(),/Parte 1/,
         "A prévia de cada parte deve ser exibida antes da consolidação");
       await page.screenshot({path:"artifacts/mobile-ux/cases-streaming-390.png"});
       for(const width of [320,768,1366]){

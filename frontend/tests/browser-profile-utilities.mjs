@@ -245,7 +245,7 @@ try{
     name:"relatorio.txt",mimeType:"text/plain",
     buffer:Buffer.from("TÍTULO: Revisar desconto\nRevisar descontos ao fechar o pedido.")
   });
-  await form.getByText("relatorio.txt").waitFor();
+  await form.getByText("relatorio.txt",{exact:true}).waitFor();
   assert.equal(aiCalls,0,"Reading files locally must not contact the AI service");
   assert.equal(await form.getByRole("button",{name:"Gerar tarefa com IA"}).isDisabled(),true);
   await form.getByRole("checkbox",{name:/Autorizo enviar o texto colado/}).check();

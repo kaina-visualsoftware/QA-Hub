@@ -67,7 +67,7 @@
  display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap
 }
 .qa-wizard-source-panel--compact .qa-wizard-source-label strong{font-size:.84rem;color:#284d56}
-.qa-wizard-source-panel--compact .qa-wizard-source-label small{font-size:.72rem;color:#698087}
+.qa-wizard-source-panel--compact .qa-wizard-source-label small{font-size:.72rem;color:#5f747b}
 .qa-wizard-source-panel--compact textarea{min-height:130px;max-height:50vh;line-height:1.6}
 .qa-wizard-source-panel--compact .qa-wizard-attachment-line{
  padding-top:9px;align-items:center;gap:10px;border-color:#e8eeee

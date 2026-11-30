@@ -151,6 +151,8 @@ try {
   await search.fill("");
   await page.getByText("108 resultado(s)").waitFor();
   await page.getByRole("button",{name:"Descontos especiais",exact:true}).click();
+   // Applying a preset closes the popover so it cannot cover the task list.
+   await savedPresets.locator("summary").click();
    // Deletion must use a named, keyboard-accessible confirmation rather than window.confirm.
    await page.getByRole("button",{name:"Excluir filtro salvo: Descontos especiais"}).click();
    const confirmFilter=page.getByRole("dialog",{name:"Excluir filtro salvo?"});
@@ -158,6 +160,7 @@ try {
    assert.equal(await confirmFilter.getByRole("button",{name:"Cancelar"}).evaluate(el=>el===document.activeElement),true);
    await confirmFilter.getByRole("button",{name:"Cancelar"}).click();
    await confirmFilter.waitFor({state:"hidden"});
+   await savedPresets.locator("summary").click();
   assert.equal(await search.inputValue(),"QA-9999");
   assert.equal(await advanced.getAttribute("open"),null,
     "Applying a saved filter should not force the advanced panel open");

@@ -132,7 +132,7 @@ try{
   assert.equal(await page.locator(".task-list-entry").count(),30);
   const more=page.getByRole("button",{name:/Mostrar mais TFs/});
   await more.click();
-  await page.getByText("TF auxiliar 33",{exact:true}).waitFor();
+  await page.getByText(/TF auxiliar 33\b/).waitFor();
   assert.equal(await page.locator(".task-list-entry").count(),33);
 
   await ownerRow.getByRole("link",{name:"Continuar testes"}).click();

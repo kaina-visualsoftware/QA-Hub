@@ -288,7 +288,7 @@ try{
     name:"analise.txt",mimeType:"text/plain",
     buffer:Buffer.from(initialReport)
   });
-  await wizard.getByText("analise.txt").waitFor();
+  await wizard.getByText("analise.txt",{exact:true}).waitFor();
   for(const width of [320,390]){
     await page.setViewportSize({width,height:844});
     const fileWidth=await wizard.locator(".qa-wizard-file strong").first()
@@ -323,11 +323,9 @@ try{
   assert.equal(await wizard.getByLabel("Versão").inputValue(),"12.09.00.0000");
   assert.equal(await wizard.getByLabel("Resumo do problema / descrição").inputValue(),
     "O desconto não era removido corretamente em certos pedidos.");
-  const technical=wizard.locator("details.qa-wizard-more").filter({
-    has:wizard.locator("summary").getByText("Análise técnica",{exact:true})
-  });
+  const technical=wizard.locator("details.qa-wizard-more").filter({hasText:"Análise técnica"});
   const administrative=wizard.locator("details.qa-wizard-more").filter({
-    has:wizard.locator("summary").getByText("Ambiente, responsável e observações",{exact:true})
+    hasText:"Ambiente, responsável e observações"
   });
   assert.equal(await technical.getAttribute("open"),null,
     "Advanced technical fields must start collapsed to reduce clutter");
@@ -349,7 +347,7 @@ try{
   }
   assert.equal(taskWrites,0,"Stage 2 must not persist the task");
   await wizard.getByLabel("Título da tarefa").fill("TF revisada pelo QA");
-  await details.locator("label.field").filter({hasText:"Causa identificada"})
+  await technical.locator("label.field").filter({hasText:"Causa identificada"})
     .locator("textarea").fill("Causa revisada manualmente.");
   await wizard.getByRole("button",{name:"Analisar novamente"}).click();
   await wizard.getByLabel("Versão").waitFor();
@@ -357,10 +355,10 @@ try{
     .some(item=>item.value==="12.10.00.0000"));
   assert.equal(await wizard.getByLabel("Título da tarefa").inputValue(),"TF revisada pelo QA",
     "Reanalysis must not overwrite user-entered titles");
-  assert.equal(await details.locator("label.field").filter({hasText:"Causa identificada"})
+  assert.equal(await technical.locator("label.field").filter({hasText:"Causa identificada"})
     .locator("textarea").inputValue(),"Causa revisada manualmente.",
     "Reanalysis must preserve a manually corrected cause");
-  assert.equal(await details.locator("label.field").filter({hasText:"Correção realizada"})
+  assert.equal(await technical.locator("label.field").filter({hasText:"Correção realizada"})
     .locator("textarea").inputValue(),
     "A rotina também passou a validar os kits desdobrados.",
     "A newer AI result may refresh an unchanged earlier AI field");
@@ -385,7 +383,7 @@ try{
   await wizard.getByRole("checkbox",{name:/Autorizo enviar o contexto/}).check();
   await wizard.getByRole("button",{name:"Gerar casos de teste com IA"}).click();
   await statusPanel.getByText("Gerando cobertura de testes").waitFor();
-  await statusPanel.getByText(/Aguardando a NVIDIA elaborar/).waitFor();
+  await statusPanel.getByText(/Partes analisadas:/).waitFor();
   assert.equal(await statusPanel.getByRole("button",{name:"Cancelar"}).count(),1,
     "Streaming case generation must offer an explicit cancel action");
   await casesStarted;

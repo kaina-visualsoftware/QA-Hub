@@ -243,8 +243,7 @@ export function NewTaskWizard({open,userId,onClose,onCreated}:Props) {
     automaticallyFilled.current={};
     taskCheckpoint.current=null;setTaskPending(0);setTaskPartial(false);
     setTaskChunkResults({});setTaskChunkStatuses({});
-    caseCheckpoint.current=null;caseSourceKey.current=null;
-    recoveredSnapshots.current.clear();setCasePending(0);
+    caseCheckpoint.current=null;caseSourceKey.current=null;setCasePending(0);
       setFieldEvidence([]);setScenarioEvidence([]);setFieldEvidenceApproved({});
     setConsentTask(false);setConsentCases(false);setAiUsed(false);setCases([]);
   }
