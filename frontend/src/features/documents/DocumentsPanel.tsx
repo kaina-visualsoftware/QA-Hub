@@ -113,24 +113,7 @@ export default function DocumentsPanel({
             <ClipboardCopy size={16}/> Copiar o que foi testado
           </Button>
         </details>
-
-        <label className="field">Prévia do relatório (editável antes de salvar)
-          <textarea rows={9} value={content} maxLength={80000}
-            onChange={(event) => { setDraft(event.target.value); setNote(""); }} />
-        </label>
-        {draft !== null && <div className="stack">
-          <p className="text-muted text-sm" role="status">
-            Edição manual em andamento. Mudanças posteriores nos cenários não substituem este texto.
-            Para recuperar a versão baseada nos resultados salvos, use Atualizar prévia.
-          </p>
-          <div><Button variant="secondary" onPress={() => {
-            if (draft.trim() && !window.confirm(
-              "Substituir a edição manual pela versão atual dos cenários salvos?"
-            )) return;
-            setDraft(null); setNote("");
-          }}><RefreshCw size={16} /> Atualizar prévia</Button></div>
-        </div>}
-        <div className="flex flex-wrap gap-2">
+        <div className="qa-report-actions flex flex-wrap gap-2">
           <Button isDisabled={!content.trim()||busyPdf}
             onPress={()=>void downloadPdf(content,"relatorio-"+(task.codigo||task.id))}>
             <Download size={16}/>{busyPdf?"Gerando PDF…":"Exportar PDF"}
@@ -149,6 +132,24 @@ export default function DocumentsPanel({
         </p>}
         <ToastNotice message={note} tone="success"/>
         <ToastNotice message={error} tone="error"/>
+      </div>
+      <div className="stack qa-report-preview">
+        <label className="field">Prévia do relatório (editável antes de salvar)
+          <textarea rows={9} value={content} maxLength={80000}
+            onChange={(event) => { setDraft(event.target.value); setNote(""); }} />
+        </label>
+        {draft !== null && <div className="stack">
+          <p className="text-muted text-sm" role="status">
+            Edição manual em andamento. Mudanças posteriores nos cenários não substituem este texto.
+            Para recuperar a versão baseada nos resultados salvos, use Atualizar prévia.
+          </p>
+          <div><Button variant="secondary" onPress={() => {
+            if (draft.trim() && !window.confirm(
+              "Substituir a edição manual pela versão atual dos cenários salvos?"
+            )) return;
+            setDraft(null); setNote("");
+          }}><RefreshCw size={16} /> Atualizar prévia</Button></div>
+        </div>}
       </div>
     </div>
   </section>;

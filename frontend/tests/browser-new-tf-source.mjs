@@ -195,16 +195,19 @@ async function backend(route){
     caseRequests.push(data);
     notifyCasesStarted();
     if(holdCasesRequest){
-      await new Promise(resolve=>{releaseCasesRequest=resolve;});
+      // Claim the hold before awaiting: two source parts run concurrently.
       holdCasesRequest=false;
+      await new Promise(resolve=>{releaseCasesRequest=resolve;});
     }
     const stage=data.batch?.stage;
-    const section=stage==="setup"
-      ?"# ROTEIRO DE TESTES\n## Objetivo\nValidar descontos.\n## Pré-requisitos\n- Pedido de teste."
-      :stage==="positive"?markdown
-      :stage==="negative"?"[Sem cenários negativos adicionais documentados]"
-      :stage==="regression"?"[Sem cenários de regressão adicionais documentados]"
-      :"## Resultado dos testes\n- A confirmar.";
+    const section=stage==="source"
+      ?data.batch.index===0?markdown:"[Sem cenários nesta parte]"
+      :stage==="setup"
+        ?"# ROTEIRO DE TESTES\n## Objetivo\nValidar descontos.\n## Pré-requisitos\n- Pedido de teste."
+        :stage==="positive"?markdown
+        :stage==="negative"?"[Sem cenários negativos adicionais documentados]"
+        :stage==="regression"?"[Sem cenários de regressão adicionais documentados]"
+        :"## Resultado dos testes\n- A confirmar.";
     const sse="event: chunk\ndata: "+JSON.stringify({text:section})+"\n\n"+
       "event: done\ndata: "+JSON.stringify({truncated:false})+"\n\n";
     return route.fulfill({status:200,headers:cors,contentType:"text/event-stream",body:sse});
@@ -390,8 +393,8 @@ try{
   releaseCasesRequest();
   await page.getByText("3 caso(s) novo(s) identificados.",{exact:false}).waitFor();
   await statusPanel.waitFor({state:"detached"});
-  assert.match(caseRequests[0].tarefa,/o rateio ignora descontos negativos/i);
-  assert.match(caseRequests[0].requisito,/CA01: A baixa financeira/);
+  assert.match(caseRequests.map(item=>item.tarefa).join("\n"),/o rateio ignora descontos negativos/i);
+  assert.match(caseRequests.map(item=>item.tarefa).join("\n"),/CA01: A baixa financeira/);
   assert.equal(await wizard.locator(".qa-wizard-case").count(),3,
     "Three unique AI-generated cases must be reviewed, without inventing one during field extraction");
   assert.match(await wizard.locator(".qa-ai-step-flow li.is-current").innerText(),/Revisar/);
@@ -468,6 +471,10 @@ try{
   const longSource="Pedido 88771. Condição de desconto e regra fiscal. ".repeat(2200)+" MARCADOR FINAL DO RELATÓRIO";
   await wizard.getByLabel("Informações da tarefa").fill(longSource);
   assert.equal(await wizard.getByLabel("Informações da tarefa").inputValue(),longSource);
+  // The block list starts collapsed when no analysis is running; expand it
+  // to inspect the deterministic source parts before starting the AI run.
+  const blocks=wizard.locator("details.qa-wizard-blocks-compact");
+  await blocks.locator("summary").first().click();
   await wizard.getByText(/Texto dividido em/).waitFor();
   assert.ok(await wizard.locator(".qa-task-chunk").count()>=10,
     "Large documents must visibly list each source part before analysis");
@@ -497,6 +504,7 @@ try{
    const semanticSource=("REQUISITO RF-12: Não reaplicar desconto negativo no pedido 88771.\n").repeat(600)+
      "RESULTADO: Nenhum teste executado foi informado.";
    await wizard.getByLabel("Informações da tarefa").fill(semanticSource);
+   await wizard.locator("details.qa-wizard-blocks-compact").locator("summary").first().click();
    await wizard.getByText(/Texto dividido em/).waitFor();
    await wizard.getByRole("checkbox",{name:/Autorizo enviar o texto colado/}).check();
    const beforeSemantic=aiRequests.length;

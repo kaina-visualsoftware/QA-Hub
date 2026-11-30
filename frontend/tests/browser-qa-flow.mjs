@@ -295,11 +295,11 @@ try{
   page.once("dialog",acceptFailedRegeneration);
   await page.getByRole("button",{name:"Gerar novamente",exact:true}).click();
   page.off("dialog",acceptFailedRegeneration);
-  await caseReview.getByText("Remover desconto",{exact:true}).waitFor();
+  await page.getByText("Versão revisada manualmente").waitFor();
+  assert.equal(failNextGenerator,false,"A regeneração deve enviar uma nova chamada à IA");
   assert.equal(await page.getByRole("dialog",{name:"Gerar casos com IA"})
     .getByText(/Partes analisadas/).count()>0,true,
     "A falha de uma parte deve manter o estado de revisão disponível");
-  await page.getByRole("button",{name:"Alterar modelo ou gerar novamente"}).click();
   const acceptRetry=(dialog)=>void dialog.accept();
   page.once("dialog",acceptRetry);
   // After an interrupted stage, the pipeline correctly offers to resume
@@ -307,7 +307,7 @@ try{
   await page.getByRole("button",{name:/^(?:Retomar \d+ parte\(s\)|Gerar novamente)$/}).click();
   page.off("dialog",acceptRetry);
   await page.getByRole("button",{name:/Anexar 1 caso/}).waitFor();
-  assert.equal(aiCalls,1,"Unified case generation must reuse the single pipeline");
+  assert.equal(aiCalls,3,"Geração inicial, regeneração falha e retomada devem ser ações explícitas");
   assert.equal(attachCalls,0);
   await attach.click();
   await page.getByText(/1 cenário\(s\) anexado/).waitFor();
