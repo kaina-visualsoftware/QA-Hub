@@ -452,9 +452,10 @@ export function NewTaskWizard({open,userId,onClose,onCreated}:Props) {
         " "+pending+" parte(s) falharam e podem ser retomadas sem repetir as concluídas.":""));
     }catch(reason){
       const cp=caseSourceKey.current===caseInputKey?caseCheckpoint.current:null;
-      const pending=cp&&casePreparation&&"prepared" in casePreparation?
-        casePreparation.plan.parts.filter(part=>!cp.complete[part.id]).length:0;
+      const pending=cp&&casePreparation&&"parts" in casePreparation?
+        casePreparation.parts.filter(part=>!cp.complete[part.id]).length:0;
       setCasePending(pending);
+      if(cases.length)setCaseReview(true);
       setError((abort.signal.aborted?"Geração cancelada.":
         reason instanceof Error?reason.message:"Não foi possível gerar os casos.")+
         (pending?" "+pending+" parte(s) permanecem pendentes. Retome sem repetir as concluídas.":""));
