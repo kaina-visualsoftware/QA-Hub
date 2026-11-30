@@ -127,8 +127,6 @@ export function NewTaskWizard({open,userId,onClose,onCreated}:Props) {
   const taskCheckpoint=useRef<TaskPipelineCheckpoint|null>(null);
   const caseCheckpoint=useRef<CasePartsCheckpoint|null>(null);
   const caseSourceKey=useRef<string|null>(null);
-  const recoveredSnapshots=useRef<Map<string,string>>(new Map());
-  // Recovered proposals do not change the fingerprint of the approved input.
   const caseInputKey=JSON.stringify([draft,sourceText,taskFiles.map(f=>f.hash),
     requirementText,requirementFiles.map(f=>f.hash)]);
   const controller=useRef<AbortController|null>(null);
@@ -181,7 +179,7 @@ export function NewTaskWizard({open,userId,onClose,onCreated}:Props) {
       taskCheckpoint.current=null;setTaskPending(0);setTaskPartial(false);
       setTaskChunkResults({});setTaskChunkStatuses({});
       caseCheckpoint.current=null;caseSourceKey.current=null;
-      recoveredSnapshots.current.clear();setCasePending(0);
+      setCasePending(0);
       setFieldEvidence([]);setScenarioEvidence([]);setFieldEvidenceApproved({});
     }
     wasOpen.current=open;
