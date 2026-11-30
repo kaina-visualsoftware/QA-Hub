@@ -1096,8 +1096,16 @@ export default function GeneratorPanel({ task, userId, scenarios, mode, onBusyCh
                 </button>
                 <button type="button" className="qa-revision-case-btn"
                   disabled={generating||busySave}
-                  onClick={()=>void navigator.clipboard.writeText(
-                    formatGeneratedCaseForCopy(item,index+1))}>
+                  onClick={async()=>{
+                    setMessage("");setError("");
+                    try{
+                      await navigator.clipboard.writeText(
+                        formatGeneratedCaseForCopy(item,index+1));
+                      setMessage("Caso copiado para a área de transferência.");
+                    }catch{
+                      setError("Não foi possível copiar o caso. Verifique a permissão de área de transferência do navegador.");
+                    }
+                  }}>
                   <Clipboard size={14} aria-hidden="true"/> Copiar caso estruturado
                 </button>
               </div>
