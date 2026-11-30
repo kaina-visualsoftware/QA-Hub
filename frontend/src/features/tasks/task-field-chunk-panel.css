@@ -81,12 +81,15 @@
 .qa-wizard-ai-panel--compact .qa-wizard-ai-panel-title p{font-size:.74rem;margin-top:2px}
 .qa-wizard-ai-panel--compact .qa-wizard-consent{font-size:.76rem;line-height:1.5}
 .qa-wizard-ai-panel--compact .qa-wizard-primary{min-height:43px!important}
-.qa-wizard-ai-panel--compact .qa-wizard-ai-buttons{display:flex;align-items:center;gap:12px;min-width:0}
-.qa-wizard-ai-panel--compact .qa-wizard-ai-buttons>.qa-wizard-primary{flex:1;min-width:0;width:auto}
-.qa-wizard-ai-panel--compact .qa-wizard-manual-link{
- flex-shrink:0;padding:9px 6px;font-size:.77rem;color:#316b71;font-weight:720;white-space:nowrap
+.qa-wizard-ai-panel--compact .qa-wizard-ai-buttons{
+ display:flex;flex-direction:column;align-items:stretch;gap:2px;min-width:0
 }
-.qa-wizard-ai-panel--compact .qa-wizard-manual-link:hover{text-decoration:underline}
+.qa-wizard-ai-panel--compact .qa-wizard-ai-buttons>.qa-wizard-primary{width:100%;flex:auto}
+.qa-wizard-ai-panel--compact .qa-wizard-manual-link{
+ align-self:center;min-height:40px;padding:8px 16px;border-radius:9px;
+ font-size:.78rem;color:#316b71;font-weight:720;white-space:nowrap
+}
+.qa-wizard-ai-panel--compact .qa-wizard-manual-link:hover{background:#eaf6f4}
 .qa-wizard-draft--compact{font-size:.74rem;color:#58747a}
 .qa-wizard-step--task{gap:12px}
 .qa-wizard-form-main{display:grid;gap:13px}
@@ -107,7 +110,4 @@
  .qa-task-chunk>summary{flex-wrap:wrap;gap:5px 9px}
  .qa-task-chunk-number{width:100%}
  .qa-task-chunk-status{margin-left:auto;white-space:normal}
- .qa-wizard-ai-panel--compact .qa-wizard-ai-buttons{flex-direction:column;align-items:stretch;gap:4px}
- .qa-wizard-ai-panel--compact .qa-wizard-ai-buttons>.qa-wizard-primary{width:100%;flex:auto}
- .qa-wizard-ai-panel--compact .qa-wizard-manual-link{align-self:center}
 }
