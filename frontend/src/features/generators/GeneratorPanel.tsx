@@ -951,9 +951,16 @@ export default function GeneratorPanel({ task, userId, scenarios, mode, onBusyCh
     {generating&&!postMode&&scenarioPlan.plan&&<>
       <CaseSourceStatus plan={scenarioPlan.plan} progress={sourceProgress}
         checkpoint={scenarioCheckpoint.current} processing/>
-      <div className="qa-case-processing-line" role="status">
-        {sourcePreview||"Conectando à NVIDIA para analisar os trechos…"}
-      </div>
+      <section className="qa-case-live-output" aria-label="Resposta recebida da NVIDIA">
+        <div className="qa-case-live-output-status" role="status" aria-live="polite">
+          <LoaderCircle size={15} className="qa-ai-spinner" aria-hidden="true"/>
+          <span>{sourcePreview.trim()?"Resposta parcial recebida. A análise continua em andamento.":"Conectando à NVIDIA para analisar os trechos…"}</span>
+        </div>
+        {!!sourcePreview.trim()&&<details className="qa-case-live-output-details">
+          <summary>Visualizar resposta parcial da IA</summary>
+          <pre>{sourcePreview}</pre>
+        </details>}
+      </section>
       <Button variant="secondary" onPress={()=>controller.current?.abort()}>
         Interromper e manter partes concluídas
       </Button>
