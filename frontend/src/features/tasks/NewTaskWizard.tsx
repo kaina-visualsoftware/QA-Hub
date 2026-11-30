@@ -6,7 +6,7 @@ import { AiStepFlow } from "../../components/ui/AiStepFlow";
 import { ToastNotice } from "../../components/ui/Toasts";
 import { createTask, addExtractedScenarios } from "../../lib/data";
 import { taskDraftSchema, scenarioDraftSchema } from "../../lib/contracts";
-import type { TaskDraft } from "../../lib/contracts";
+import type { Task,TaskDraft } from "../../lib/contracts";
 import { formatTaskVersionInput, normalizeTaskVersion } from "../../lib/task-version";
 import { normalizeDraft } from "../../lib/legacy/qa-assistant.mjs";
 import {cleanQaSourceText} from "../../lib/legacy/qa-text-cleaner.mjs";
@@ -142,7 +142,7 @@ export function NewTaskWizard({open,userId,onClose,onCreated}:Props) {
     try{
       // Use the same source planner as post-creation generation. The temporary
       // task and source IDs are local; the actual text matches what is archived on save.
-      const taskForPlan={
+      const taskForPlan:Task={
         id:"00000000-0000-4000-8000-000000000000",user_id:userId,
         titulo:draft.titulo,codigo:draft.codigo,descricao:draft.descricao,
         tipo_teste:draft.tipo_teste,status:"rascunho" as const,
@@ -162,7 +162,7 @@ export function NewTaskWizard({open,userId,onClose,onCreated}:Props) {
         ...requirementFiles.map(item=>({id:"requirement:"+item.hash,tipo_fonte:"arquivo",
           nome_arquivo:item.file.name,texto_extraido:item.text,mime:item.file.type}))
       ];
-      return planScenarioSources({task:taskForPlan as never,files:fileSources,scenarios:[]});
+      return planScenarioSources({task:taskForPlan,files:fileSources,scenarios:[]});
     }catch(reason){return {error:reason instanceof Error?reason.message:String(reason)};}
   },[step,draft,userId,sourceText,taskFiles,requirementText,requirementFiles]);
   const busy=reading||analyzing||generating||finishing;
