@@ -28,7 +28,8 @@ export const useToastStore=create<ToastStore>((set,get)=>({
     if(get().items.some(item=>item.message===message&&item.tone===tone&&
       now-item.createdAt<1500))return;
     const item={id:++nextId,message,tone,createdAt:now};
-    set(state=>({items:[item,...state.items].slice(0,4)}));
+    // Keep the stack short so notifications never take over the viewport.
+    set(state=>({items:[item,...state.items].slice(0,2)}));
   },
   dismiss:(id)=>set(state=>({items:state.items.filter(item=>item.id!==id)})),
   clear:()=>set({items:[]})
