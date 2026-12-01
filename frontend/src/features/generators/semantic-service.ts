@@ -10,7 +10,7 @@ const responseSchema=z.object({
  provider:z.literal("NVIDIA Build"),model:z.string(),
  unverified:z.number().int().min(0).max(100),
  facts:z.array(z.object({
-  category:z.enum(["regra","aceite","antes","depois","excecao","permissao","dado","resultado","contexto"]),
+  category:z.enum(["regra","aceite","antes","depois","excecao","permissao","dado","resultado","contexto","rf","rnf","rn","ca"]),
   quote:z.string().min(10).max(450),summary:z.string().max(350)
  })).max(80)
 });

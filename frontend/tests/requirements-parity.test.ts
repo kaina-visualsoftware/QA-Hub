@@ -41,6 +41,27 @@ describe("migração de requisitos R1-R4", () => {
       .toThrow("Nenhum requisito verificável");
   });
 
+  it("não transforma cabeçalhos, navegação ou datas em requisitos", () => {
+    const source = [
+      "# Especificação de Requisitos",
+      "Visual Software · versão 1.30",
+      "Página 1 de 12",
+      "Clique em download para abrir o arquivo.",
+      "RF-001: O sistema deve recalcular o total do pedido.",
+      "## Critérios de aceite",
+      "- O total exibido deve ser igual à soma dos itens."
+    ].join("\n");
+    const items = parseRequirements(source);
+    expect(items.map(item => item.codigo)).toEqual(["RF-001", "CA-001"]);
+    expect(items[1].descricao).toMatch(/total exibido/);
+    expect(items.map(item => item.titulo)).not.toContain("Especificação de Requisitos");
+  });
+
+  it("rejeita código explícito sem comportamento verificável", () => {
+    expect(() => parseRequirements("RF-001: 12/11/2026."))
+      .toThrow("Nenhum requisito verificável");
+  });
+
   it("reserva códigos RF explícitos antes de numerar candidatos sem ID", () => {
     const source = ["O sistema deve impedir a exclusão de vendas aprovadas.",
       "RF-001: O sistema deve registrar as alterações."].join("\n\n");

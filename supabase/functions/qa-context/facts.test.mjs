@@ -86,3 +86,26 @@ test("Issue #125: requirement prompt separates rules from document metadata",()=
  assert.deepEqual(parsed.facts.map(f=>f.category),["contexto","regra"]);
  assert.equal(parsed.unverified,0);
 });
+
+test("Issue #125: requirement evidence is typed as RF, RNF, RN or CA only",()=>{
+ const source=[
+  "RF-001: O sistema deve exibir o valor unitário e total.",
+  "RNF-001: A consulta deve responder em até 2 segundos.",
+  "RN-001: Não aplicar desconto em pedido cancelado.",
+  "CA-001: O total exibido deve ser igual à soma dos itens.",
+  "Cliente de origem: Oestetrigo (17351)."
+ ].join("\n");
+ const messages=semanticMessages("requisito","REQ","REQ-001",source);
+ assert.match(messages[0].content,/\brf\b, rnf, rn, ca/);
+ assert.match(messages[0].content,/nunca requisitos por si/);
+ const response={choices:[{message:{content:JSON.stringify({facts:[
+  {category:"rf",quote:"RF-001: O sistema deve exibir o valor unitário e total.",summary:"Valor unitário e total"},
+  {category:"rnf",quote:"RNF-001: A consulta deve responder em até 2 segundos.",summary:"Tempo de resposta"},
+  {category:"rn",quote:"RN-001: Não aplicar desconto em pedido cancelado.",summary:"Pedido cancelado"},
+  {category:"ca",quote:"CA-001: O total exibido deve ser igual à soma dos itens.",summary:"Total conferido"},
+  {category:"contexto",quote:"Cliente de origem: Oestetrigo (17351).",summary:"Metadado"}
+ ]})}}]};
+ const parsed=parseModelFacts(response,source);
+ assert.deepEqual(parsed.facts.map(f=>f.category),["rf","rnf","rn","ca","contexto"]);
+ assert.equal(parsed.unverified,0);
+});

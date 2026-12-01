@@ -10,6 +10,7 @@ import type { Task,TaskDraft } from "../../lib/contracts";
 import { formatTaskVersionInput, normalizeTaskVersion } from "../../lib/task-version";
 import { normalizeDraft } from "../../lib/legacy/qa-assistant.mjs";
 import {cleanQaSourceText} from "../../lib/legacy/qa-text-cleaner.mjs";
+import {inspectRequirementSource} from "../../lib/legacy/qa-requirements.mjs";
 import {
   archiveTaskAiSource, freshTaskAiScenarios,
   mergeTaskAiCreation, onlyNewTaskAiSelections, taskAiFieldValues
@@ -370,10 +371,14 @@ export function NewTaskWizard({open,userId,onClose,onCreated}:Props) {
     setDraftErrors({});
     setError("");setNotice("");
     // Requirements pasted together with the task text are already available:
-    // reuse them instead of asking the QA to paste the same content again.
-    if(!requirementText.trim() && /requisito|crit[ée]rio|RF-?\d|RN-?\d|\bCR\d/i.test(sourceText)){
-      setRequirementText(sourceText.trim());
-      setNotice("Requisitos encontrados no texto da TF e aproveitados automaticamente.");
+    // reuse only the plausible requirement lines, leaving metadata and noise out.
+    const triage=inspectRequirementSource(sourceText);
+    if(!requirementText.trim() && triage.text.trim() &&
+       /requisito|crit[ée]rio|RF-?\d|RN-?\d|\bCR\d/i.test(sourceText)){
+      setRequirementText(triage.text.trim());
+      const discarded=triage.context.length+triage.ignored.length;
+      setNotice("Requisitos aproveitados do texto da TF"+
+        (discarded?"; "+discarded+" trecho(s) de contexto/ruído não copiados.":"."));
     }
     setCaseReview(cases.length>0);
     setStep(3);
