@@ -2493,28 +2493,6 @@
 .qa-post-composer .qa-ai-generator-intro p:last-child{
   color:#4a6b75;font-size:.81rem;line-height:1.55;max-width:80ch
 }
-.qa-post-steps{
-  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;
-  list-style:none;margin:0 0 17px;padding:0
-}
-.qa-post-steps li{
-  display:flex;align-items:center;justify-content:center;gap:8px;
-  min-width:0;min-height:43px;padding:9px 8px;
-  font-size:.78rem;font-weight:700;color:#58737a;
-  border:1px solid #e0e9ea;border-radius:10px;background:#fff
-}
-.qa-post-steps li span{
-  display:grid;place-items:center;flex:0 0 23px;width:23px;height:23px;
-  font-size:.73rem;font-weight:790;color:#54717a;background:#edf2f3;border-radius:50%
-}
-.qa-post-steps li.is-done{
-  color:#215a56;border-color:#bcdbd2;background:#eff8f4
-}
-.qa-post-steps li.is-done span{background:#226f65;color:#fff}
-.qa-post-steps li.is-current{
-  color:#1d6466;border-color:#8bc2bf;background:#edf8f8
-}
-.qa-post-steps li.is-current span{background:#197c79;color:#fff}
 .qa-post-workspace{
   display:grid;grid-template-columns:minmax(0,1fr);
   align-items:start;gap:17px;min-width:0
@@ -2776,10 +2754,6 @@
   .qa-post-composer .qa-ai-generator-intro{gap:10px;margin-bottom:13px}
   .qa-generator-intro-icon{width:36px;height:36px;flex-basis:36px}
   .qa-post-composer .qa-ai-generator-intro h2{font-size:1.01rem}
-  .qa-post-steps{gap:5px;margin-bottom:12px}
-  .qa-post-steps li{display:grid;justify-items:center;gap:4px;padding:7px 3px;
-    min-height:62px;font-size:.7rem;text-align:center;line-height:1.2}
-  .qa-post-steps li span{width:22px;height:22px;flex-basis:22px}
   .qa-post-configuration,.qa-post-workspace .qa-generator-result{padding:14px}
   .qa-post-composer .qa-ai-submit-actions{display:grid;grid-template-columns:minmax(0,1fr)}
   .qa-post-composer .qa-ai-submit-actions>button{width:100%;min-height:45px}
@@ -2801,7 +2775,7 @@
   .qa-modal-surface-diagram .diagram-preview{height:270px}
 }
 @media(max-width:360px){
-  .qa-post-steps li,.qa-diagram-stage-track li{font-size:.65rem}
+  .qa-diagram-stage-track li{font-size:.65rem}
   .qa-modal-surface-diagram .qa-diagram-summary-coverage{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media(prefers-reduced-motion:reduce){.qa-ai-spinner{animation:none}}

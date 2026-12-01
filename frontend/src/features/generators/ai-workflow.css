@@ -18,10 +18,6 @@
 .qa-case-composer .qa-ai-generator-intro p{
   margin-top:3px;max-width:68ch;color:#54727b;font-size:.81rem;line-height:1.55;
 }
-.qa-generation-steps{max-width:100%;margin-bottom:14px}
-.qa-generation-steps li{min-width:0;overflow-wrap:anywhere}
-.qa-generation-steps li.is-current{box-shadow:inset 0 0 0 1px #8bc2bf}
-.qa-generation-steps li span svg{display:block}
 .qa-case-composer .qa-generator-workspace{
   display:grid;grid-template-columns:minmax(0,1fr);
   min-width:0;gap:14px;
@@ -194,12 +190,6 @@
   .qa-case-composer .qa-ai-generator-intro p{font-size:.77rem}
   .qa-case-composer .qa-generator-configuration,
   .qa-case-composer .qa-generator-result{padding:14px}
-  .qa-generation-steps{gap:5px;margin-bottom:12px}
-  .qa-generation-steps li{
-    display:grid;justify-items:center;gap:5px;text-align:center;
-    font-size:.7rem;line-height:1.3;padding:8px 4px;min-height:65px;
-  }
-  .qa-generation-steps li span{width:22px;height:22px;flex-basis:22px}
   .qa-generation-activity{padding:14px;gap:14px}
   .qa-generation-activity-head{gap:10px}
   .qa-generation-activity-icon{width:40px;height:40px;flex-basis:40px}
@@ -211,7 +201,6 @@
   .qa-generator-setup-toggle button{width:100%;min-height:44px}
 }
 @media(max-width:360px){
-  .qa-generation-steps li{font-size:.65rem}
   .qa-generation-events{
     grid-template-columns:minmax(0,1fr);gap:0;
     border:1px solid #dce8e8;border-radius:10px;overflow:hidden;
