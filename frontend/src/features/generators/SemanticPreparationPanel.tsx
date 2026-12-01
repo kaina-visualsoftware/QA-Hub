@@ -4,6 +4,7 @@ import type {ConflictDecision,SemanticConflict} from "./semantic-conflicts";
 import type {SemanticRequestStage} from "./semantic-service";
 import {SEMANTIC_CONCURRENCY} from "./semantic-queue";
 import {useState} from "react";
+import type {ReactNode} from "react";
 import {AiQuotaWait} from "../../components/ui/AiQuotaWait";
 import "./semantic-preparation.css";
 
@@ -18,9 +19,11 @@ function stageLabel(stage:SemanticRequestStage|undefined){
  }
 }
 type SemanticState=ReturnType<typeof useSemanticContext>;
-export function SemanticPreparationPanel({semantic,authorized,disabled=false,onConflictDecision}:{
+export function SemanticPreparationPanel({semantic,authorized,disabled=false,onConflictDecision,
+ children,onGenerate,canGenerate=false}:{
  semantic:SemanticState;authorized:boolean;disabled?:boolean;
  onConflictDecision?:(item:SemanticConflict,decision:ConflictDecision)=>Promise<void>;
+ children?:ReactNode;onGenerate?:()=>void;canGenerate?:boolean;
 }){
  const {plan,digest}=semantic;
  const [auditError,setAuditError]=useState("");
@@ -64,6 +67,7 @@ export function SemanticPreparationPanel({semantic,authorized,disabled=false,onC
    </div>}
    <AiQuotaWait state={semantic.quotaWait} onCancel={semantic.cancel}/>
    <div className="qa-semantic-actions">
+     {children}
     {!semantic.complete&&<button type="button" disabled={disabled||semantic.working||!authorized}
      onClick={()=>void semantic.run(undefined,authorized)}>
      <BookOpenCheck size={17} aria-hidden="true"/>
@@ -167,11 +171,17 @@ export function SemanticPreparationPanel({semantic,authorized,disabled=false,onC
      A IA seleciona citações existentes, mas pode deixar de encontrar regras importantes.
      A cobertura listada é a dos identificadores detectados no texto, não uma garantia de testes completos.
     </p>
-    <label className="qa-semantic-consent">
-     <input type="checkbox" checked={semantic.approved} disabled={disabled||semantic.working||
-      digest.coverage.selectedFacts===0||!semantic.conflictsReviewed} onChange={e=>semantic.setApproved(e.target.checked)}/>
-     Revisei a matriz de cobertura e autorizo gerar usando somente os trechos verificados.
-    </label>
+    <div className="qa-semantic-final">
+     <label className="qa-semantic-consent">
+      <input type="checkbox" checked={semantic.approved} disabled={disabled||semantic.working||
+       digest.coverage.selectedFacts===0||!semantic.conflictsReviewed} onChange={e=>semantic.setApproved(e.target.checked)}/>
+      Revisei a matriz de cobertura e autorizo gerar usando somente os trechos verificados.
+     </label>
+     {onGenerate&&<button type="button" className="qa-semantic-generate"
+      disabled={!canGenerate||!semantic.approved} onClick={onGenerate}>
+      Gerar post com os trechos verificados
+     </button>}
+    </div>
    </div>}
   </div>}
  </section>;
