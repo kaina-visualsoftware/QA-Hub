@@ -872,7 +872,13 @@ export default function GeneratorPanel({ task, userId, scenarios, mode, onBusyCh
       </fieldset>}
       {postMode&&needsCompactReview&&<SemanticPreparationPanel semantic={semantic} authorized={consent}
         onConflictDecision={saveConflictDecision}
-        disabled={generating||busySave||auditBusy}/>}
+        disabled={generating||busySave||auditBusy}
+        onGenerate={()=>void generate()} canGenerate={canSend}>
+        <label className="qa-ai-consent-compact">
+          <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} />
+          <span>Autorizo enviar os textos exibidos à NVIDIA.</span>
+        </label>
+      </SemanticPreparationPanel>}
       {postMode&&!semantic.enabled&&<ContextPreparationPanel
         items={[
           {label:"TF",result:context.prepared.task,original:context.taskContext.text},
@@ -906,10 +912,10 @@ export default function GeneratorPanel({ task, userId, scenarios, mode, onBusyCh
           semantic.digest.requirements:context.prepared.requirements?.text??""} /></label>
       </details>}
       <div className="qa-ai-submit-row">
-        <label className="qa-ai-consent-compact">
+        {(!postMode||!needsCompactReview||!semantic.enabled)&&<label className="qa-ai-consent-compact">
           <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} />
           <span>Autorizo enviar os textos exibidos à NVIDIA.</span>
-        </label>
+        </label>}
         <div className="qa-ai-submit-actions">
           <Button isDisabled={!canSend} onPress={() => void generate()}>
             {generating?<LoaderCircle size={17} className="qa-ai-spinner" aria-hidden="true"/>:
