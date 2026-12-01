@@ -1,35 +1,32 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, Circle, LoaderCircle, Square } from "lucide-react";
 import { Button } from "@heroui/react";
+import { AiStepFlow } from "../../components/ui/AiStepFlow";
+import type { AiFlowStep } from "../../components/ui/AiStepFlow";
 
 export type ActivityPhase = "connecting" | "receiving" | "organizing" | "cooldown";
 export type JourneyStage = "configure" | "generate" | "review" | "complete";
 
-const stages = [
-  { key: "configure", label: "Configurar" },
-  { key: "generate", label: "Gerar" },
-  { key: "review", label: "Revisar e adicionar" }
-] as const;
+/** The generator follows the same three-step journey used when creating a TF:
+ * configure/generate, review the draft, then explicitly finish. API progress
+ * belongs to the first step, so it never invents a separate "Gerar" stage.
+ */
+function toAiStep(stage: JourneyStage): AiFlowStep {
+  if (stage === "complete") return "complete";
+  if (stage === "review") return "review";
+  if (stage === "generate") return "processing";
+  return "prepare";
+}
 
 export function GeneratorSteps({ stage, postMode }: {
   stage: JourneyStage;
   postMode: boolean;
 }) {
-  const order = stage === "complete" ? 3 :
-    stages.findIndex((item) => item.key === stage);
-  return <ol className="qa-post-steps qa-generation-steps" aria-label={
-    postMode ? "Etapas da publicação" : "Etapas da geração de casos"
-  }>
-    {stages.map((step, index) => {
-      const done = index < order || stage === "complete";
-      const current = index === order && stage !== "complete";
-      return <li key={step.key} className={done ? "is-done" : current ? "is-current" : ""}
-        aria-current={current ? "step" : undefined}>
-        <span aria-hidden="true">{done ? <Check size={14}/> : index + 1}</span>
-        {index === 2 && postMode ? "Revisar e salvar" : step.label}
-      </li>;
-    })}
-  </ol>;
+  return <AiStepFlow step={toAiStep(stage)}
+    label={postMode ? "Etapas da geração de post" : "Etapas da geração de casos"}
+    labels={postMode
+      ? ["Configurar e gerar", "Revisar post", "Salvar na TF"]
+      : ["Configurar e gerar", "Revisar casos", "Adicionar à TF"]}/>;
 }
 
 const phaseCopy = {

@@ -206,7 +206,7 @@ try {
       await page.getByRole("heading",{name:"Gerar post técnico"}).waitFor({timeout:20000});
       const modal=page.locator(".qa-modal-surface-post");
       await modal.waitFor();
-      assert.equal(await modal.locator(".qa-post-steps li").count(),3);
+      assert.equal(await modal.locator(".qa-ai-step-flow li").count(),3);
       assert.equal(await modal.locator(".qa-post-configuration").count(),1);
       const bbcode=modal.getByRole("radio",{name:/BBCode/});
       await bbcode.check();
@@ -257,19 +257,19 @@ try {
     if(mode==="Casos"){
       await page.setViewportSize({width:390,height:844});
       const dialog=page.getByRole("dialog",{name:"Gerar casos com IA"});
-      assert.equal(await dialog.locator(".qa-generation-steps li").count(),3);
-      assert.match(await dialog.locator(".qa-generation-steps li.is-current").innerText(),/Configurar/);
+      assert.equal(await dialog.locator(".qa-ai-step-flow li").count(),3);
+      assert.match(await dialog.locator(".qa-ai-step-flow li.is-current").innerText(),/Configurar/);
       await dialog.getByRole("checkbox",{name:/Autorizo enviar/}).check();
       await dialog.getByRole("button",{name:"Gerar cenários por partes",exact:true}).click();
       await dialog.getByRole("region",{name:"Partes da TF para gerar cenários"}).waitFor({timeout:10000});
       await page.waitForFunction(()=>document.querySelector(".qa-modal-surface-cases .qa-modal-close")?.disabled===true);
       assert.equal(await dialog.getByRole("button",{name:"Fechar Gerar casos com IA"}).isDisabled(),true,
         "Close must be disabled while the API request is active");
-      assert.match(await dialog.locator(".qa-generation-steps li.is-current").innerText(),/Gerar/);
+      assert.match(await dialog.locator(".qa-ai-step-flow li.is-current").innerText(),/Configurar e gerar/);
       const partsRegion=dialog.getByRole("region",{name:"Partes da TF para gerar cenários"});
       await partsRegion.getByText(/Parte 1/).waitFor({timeout:10000});
       assert.equal(await dialog.locator(".qa-case-source-status progress").count()>0,true);
-      assert.equal(await dialog.locator(".qa-generation-steps li.is-current").count(),1,
+      assert.equal(await dialog.locator(".qa-ai-step-flow li.is-current").count(),1,
         "Only one stage can be active while the API streams.");
       assert.match(await partsRegion.innerText(),/Parte 1/,
         "A prévia de cada parte deve ser exibida antes da consolidação");
@@ -290,7 +290,7 @@ try {
       }
       await page.setViewportSize({width:390,height:844});
       await dialog.getByText("Casos novos para esta TF").waitFor({timeout:12000});
-      assert.match(await dialog.locator(".qa-generation-steps li.is-current").innerText(),/Revisar/);
+      assert.match(await dialog.locator(".qa-ai-step-flow li.is-current").innerText(),/Revisar/);
       assert.equal(await dialog.getByText("Validar recálculo de desconto").count()>0,true);
       assert.equal(scenarioWrites,0,"Generated cases require explicit confirmation");
       assert.equal(await dialog.getByRole("button",{name:"Fechar Gerar casos com IA"}).isEnabled(),true);
