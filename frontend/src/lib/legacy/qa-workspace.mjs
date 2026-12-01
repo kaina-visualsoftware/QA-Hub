@@ -7,6 +7,66 @@ const clean = value => text(value).replace(/\r/g, '').replace(/[\t ]+$/gm, '').r
 const normalized = value => text(value).normalize('NFKC').replace(/\s+/g, ' ').toLocaleLowerCase('pt-BR');
 export const scenarioIdentity = item => [item.titulo,item.passos,item.esperado].map(normalized).join('\u241f');
 
+// A paraphrase of the same test still costs the tester the same execution.
+// Compare actions, conditions and expected outcome, not only exact strings.
+const STOPWORDS=new Set(['a','as','o','os','de','do','da','dos','das','um','uma','uns','umas',
+ 'para','no','na','nos','nas','com','e','ou','que','se','ao','aos','em','por','pelo','pela',
+ 'quando','entao','que','foi','ser','sao','esta','este','essa','esse','isso',' pelo','pela',
+ 'apenas','somente','deve','devem','pode','podem','seu','sua','seus','suas','nao','já','ja']);
+const SYNONYMS={
+ abrir:'acessar',acessar:'acessar',entrar:'acessar',
+ remover:'remover',excluir:'remover',apagar:'remover',deletar:'remover',
+ conferir:'verificar',checar:'verificar',validar:'verificar',conferida:'verificar',
+ exibir:'mostrar',apresentar:'mostrar',listar:'mostrar',
+ calcular:'calcular',recalcular:'calcular',atualizado:'calcular',atualizada:'calcular',
+ atualizar:'calcular',recalculado:'calcular',recalculada:'calcular',
+ salvar:'salvar',gravar:'salvar',consultar:'buscar',pesquisar:'buscar',
+ selecionar:'escolher',alterar:'editar',modificar:'editar',confirmar:'confirmar',
+ solicitar:'solicitar',gerar:'gerar',impedir:'bloquear',bloquear:'bloquear'
+};
+function testTokens(value){
+ return String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+  .toLocaleLowerCase('pt-BR').replace(/[^a-z0-9%.,-]+/g,' ').split(/\s+/)
+  .map(token=>token.replace(/^[.,-]+|[.,-]+$/g,'').trim())
+  .filter(token=>token.length>1&&!STOPWORDS.has(token))
+  .map(token=>SYNONYMS[token]??token);
+}
+function testNumbers(value){
+ // Step numbering is presentation, not a business value or limit.
+ const withoutSteps=String(value??'').replace(/^\s*\d{1,3}[.)]\s*/gm,'');
+ return (withoutSteps.match(/\d+(?:[.,]\d+)?%?/g)??[]).sort().join('\u241f');
+}
+function tokenSimilarity(left,right){
+ const a=new Set(left),b=new Set(right);
+ if(!a.size||!b.size)return 0;
+ let shared=0;
+ for(const token of a)if(b.has(token))shared++;
+ return shared/(a.size+b.size-shared);
+}
+/** True when two suggestions describe the same verification, even if the
+ * steps, title or expected result were reworded. Distinct numbers/limits are
+ * always preserved as independent cases. */
+export function isSameTestCase(left,right){
+ if(!left||!right)return false;
+ if(!String(left.titulo??'').trim()||!String(right.titulo??'').trim())return false;
+ if(scenarioIdentity(left)===scenarioIdentity(right))return true;
+ const numbersLeft=testNumbers(String(left.passos??'')+' '+String(left.esperado??''));
+ const numbersRight=testNumbers(String(right.passos??'')+' '+String(right.esperado??''));
+ if(numbersLeft!==numbersRight)return false;
+ const title=tokenSimilarity(testTokens(left.titulo),testTokens(right.titulo));
+ const steps=tokenSimilarity(testTokens(left.passos),testTokens(right.passos));
+ const expected=tokenSimilarity(testTokens(left.esperado),testTokens(right.esperado));
+ // A materially different outcome is a different test, even with the same
+ // title and steps (e.g. success versus blocked, or distinct limits).
+ if(expected<0.5)return false;
+ // A repeated title alone is not enough: the same title may cover genuinely
+ // different limits, preconditions or outcomes that the tester must check.
+ if(title>=0.92&&(steps>=0.35||expected>=0.75))return true;
+ if(!steps||!expected)return false;
+ if(steps>=0.8&&expected>=0.6)return true;
+ return steps>=0.65&&expected>=0.75&&title>=0.25;
+}
+
 export function taskToGeneratorText(task) {
   const parts = [
     ['Código',task.codigo],['Título',task.titulo],['Tipo de teste',task.tipo_teste],
@@ -139,11 +199,12 @@ export function parseGeneratedCases(markdown) {
 }
 
 export function markScenarioDuplicates(candidates,existing=[]) {
-  const seen = new Set(existing.map(scenarioIdentity));
+  const seen=[...existing];
   return candidates.map(item=>{
-    const identity = scenarioIdentity(item);
-    const duplicate = seen.has(identity);
-    seen.add(identity);
+    // Compare against stored cases AND earlier candidates: the same scenario
+    // reworded in another source part must not cost another test execution.
+    const duplicate = seen.some(previous=>isSameTestCase(item,previous));
+    seen.push(item);
     return {...item,duplicate,selected:item.selected!==false&&!duplicate};
   });
 }

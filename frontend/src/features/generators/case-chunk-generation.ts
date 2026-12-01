@@ -1,6 +1,6 @@
 import {generateWithNvidia} from "./stream";
 import type {GeneratorBatchRequest} from "./stream";
-import {hasCompleteGeneratedCase,onlyNewScenarioCandidates,parseGeneratedCases,scenarioIdentity}
+import {hasCompleteGeneratedCase,onlyNewScenarioCandidates,parseGeneratedCases,isSameTestCase}
  from "../../lib/legacy/qa-workspace.mjs";
 import type {GeneratedCase} from "../../lib/legacy/qa-workspace.mjs";
 import type {CasePlan,CasePart} from "./case-source-plan";
@@ -39,16 +39,14 @@ export function casePartStatus(plan:CasePlan,cp:CasePartsCheckpoint,active:strin
 }
 export function caseResult(plan:CasePlan,cp:CasePartsCheckpoint,existing:GeneratedCase[]=[]){
  const chunks=plan.parts.flatMap(part=>cp.complete[part.id]?.cases??[]);
- // Use the same full identity as the parser: title + steps + expected result.
- // Different requirements may legitimately describe distinct cases with
- // similar steps; only exact scenario duplicates should be removed.
- const seen=new Set(existing.map(scenarioIdentity));
+ // Deduplicate across independent source parts too: the same verification
+ // may be generated again with different wording by another block.
+ const seen=[...existing];
  const distinct=onlyNewScenarioCandidates(chunks,existing)
   .filter(item=>{
    if(/^cen[áa]rio\s*\d+$/i.test(item.titulo.trim()))return false;
-   const key=scenarioIdentity(item);
-   if(seen.has(key))return false;
-   seen.add(key);return true;
+   if(seen.some(previous=>isSameTestCase(item,previous)))return false;
+   seen.push(item);return true;
   });
  const text=plan.parts.map(part=>cp.complete[part.id]?.raw.trim()??"")
   .filter(Boolean).join("\n\n---\n\n");
