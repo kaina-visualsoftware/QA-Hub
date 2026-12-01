@@ -83,7 +83,7 @@ export function messagesForGeneratorBatch(mode,tarefa,requisito,batch,baseMessag
     "Considere caminhos alternativos, limites, permissões, regressão e persistência quando houver fundamento nas fontes. Não invente telas, nomes técnicos, dados, regras ou resultados.",
     "Preserve os nomes funcionais apresentados ao usuário na interface. Não preserve nem reproduza identificadores técnicos internos, mesmo que apareçam literalmente na TF ou nos anexos.",
     "Mantenha títulos e texto em caixa normal. Não use emojis, status decorativos nem afirmações de que testes foram executados.",
-    "Gere todos os cenários distintos e verificáveis justificados pela fonte, sem limite artificial de quatro por parte e sem duplicações.",
+    "Gere todos os cenários distintos e verificáveis justificados pela fonte, sem limite artificial de quatro por parte e sem duplicações. Não escreva dois casos com os mesmos passos e o mesmo resultado esperado apenas com redação diferente:condição, massa de dados ou resultado devem mudar de verdade.",
     "Se esta parte não justificar nenhum caso novo, responda exatamente [Sem cenários nesta parte].",
     "Não inclua comentários ou conclusões fora da estrutura atual dos casos."
    ].join("\n")

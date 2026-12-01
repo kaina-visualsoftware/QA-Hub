@@ -105,10 +105,12 @@ describe("TF com IA: persistência e revisão",()=>{
       titulo:"Impacto no resultado: valores diferem com e sem devoluções",
       passos:"Selecionar período e comparar resultados",esperado:"Valores diferentes"
     }];
-    expect(freshTaskAiScenarios(regenerated,existing)).toHaveLength(0);
+    // Um título repetido com verificação diferente não é mais descartado:
+    // cada condição/resultado distinto exige uma execução de teste.
+    expect(freshTaskAiScenarios(regenerated,existing)).toHaveLength(1);
     expect(onlyNewTaskAiSelections([{
       titulo:"Cenário 8: Impacto no resultado: valores diferem com e sem devoluções",
       passos:"Revisar totais",esperado:"Totais corretos",observacoes:"",selected:true
-    }],existing)).toHaveLength(0);
+    }],existing)).toHaveLength(1);
   });
 });

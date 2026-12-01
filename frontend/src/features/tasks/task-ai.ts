@@ -7,7 +7,7 @@ import {supabase} from "../../lib/supabase";
 import {readAiInvokeError,withAiRateLimitRetry} from "../../lib/ai-retry";
 import type {AiWaitCallback} from "../../lib/ai-retry";
 import {cleanQaSourceText,formatQaSentenceCase} from "../../lib/legacy/qa-text-cleaner.mjs";
-import {hasCompleteGeneratedCase,formatNumberedCaseSteps} from "../../lib/legacy/qa-workspace.mjs";
+import {hasCompleteGeneratedCase,isSameTestCase,formatNumberedCaseSteps} from "../../lib/legacy/qa-workspace.mjs";
 
 export type SuggestedScenario={
   titulo:string;passos:string;esperado:string;observacoes:string;selected:boolean;
@@ -81,19 +81,11 @@ export function applyTaskAiFields(
   return Object.keys(values).length;
 }
 
-function identity(item:Pick<SuggestedScenario,"titulo"|"passos"|"esperado">){
-  // Equivalent objectives are the same test even when steps are rewritten.
-  return item.titulo.normalize("NFD").replace(/\p{M}/gu,"")
-    .toLocaleLowerCase("pt-BR")
-    .replace(/^\s*(?:cenario\s*\d+\s*[-—–:.]?\s*|\d+\s*[-—–:.]\s*)/u,"")
-    .replace(/[^a-z0-9]+/g," ").trim();
-}
-
 export function freshTaskAiScenarios(
   draft:LocalDraft,existing:Pick<Scenario,"titulo"|"passos"|"esperado">[]=[],
   selected=true
 ):SuggestedScenario[]{
-  const seen=new Set(existing.map(identity));
+  const seen=[...existing];
   const fresh:SuggestedScenario[]=[];
   for(const item of draft.cenarios){
     const scenario={
@@ -104,9 +96,8 @@ export function freshTaskAiScenarios(
       selected
     };
     if(!hasCompleteGeneratedCase(scenario))continue;
-    const key=identity(scenario);
-    if(seen.has(key))continue;
-    seen.add(key);
+    if(seen.some(item=>isSameTestCase(scenario,item)))continue;
+    seen.push(scenario);
     fresh.push(scenario);
   }
   return fresh;
@@ -116,11 +107,10 @@ export function freshTaskAiScenarios(
 export function onlyNewTaskAiSelections(
   selected:SuggestedScenario[],existing:Pick<Scenario,"titulo"|"passos"|"esperado">[]
 ):SuggestedScenario[]{
-  const seen=new Set(existing.map(identity));
+  const seen=[...existing];
   return selected.filter(item=>{
-    const key=identity(item);
-    if(seen.has(key))return false;
-    seen.add(key);
+    if(seen.some(previous=>isSameTestCase(item,previous)))return false;
+    seen.push(item);
     return true;
   });
 }

@@ -7,6 +7,66 @@ const clean = value => text(value).replace(/\r/g, '').replace(/[\t ]+$/gm, '').r
 const normalized = value => text(value).normalize('NFKC').replace(/\s+/g, ' ').toLocaleLowerCase('pt-BR');
 export const scenarioIdentity = item => [item.titulo,item.passos,item.esperado].map(normalized).join('\u241f');
 
+// A paraphrase of the same test still costs the tester the same execution.
+// Compare actions, conditions and expected outcome, not only exact strings.
+const STOPWORDS=new Set(['a','as','o','os','de','do','da','dos','das','um','uma','uns','umas',
+ 'para','no','na','nos','nas','com','e','ou','que','se','ao','aos','em','por','pelo','pela',
+ 'quando','entao','que','foi','ser','sao','esta','este','essa','esse','isso',' pelo','pela',
+ 'apenas','somente','deve','devem','pode','podem','seu','sua','seus','suas','nao','já','ja']);
+const SYNONYMS={
+ abrir:'acessar',acessar:'acessar',entrar:'acessar',
+ remover:'remover',excluir:'remover',apagar:'remover',deletar:'remover',
+ conferir:'verificar',checar:'verificar',validar:'verificar',conferida:'verificar',
+ exibir:'mostrar',apresentar:'mostrar',listar:'mostrar',
+ calcular:'calcular',recalcular:'calcular',atualizado:'calcular',atualizada:'calcular',
+ atualizar:'calcular',recalculado:'calcular',recalculada:'calcular',
+ salvar:'salvar',gravar:'salvar',consultar:'buscar',pesquisar:'buscar',
+ selecionar:'escolher',alterar:'editar',modificar:'editar',confirmar:'confirmar',
+ solicitar:'solicitar',gerar:'gerar',impedir:'bloquear',bloquear:'bloquear'
+};
+function testTokens(value){
+ return String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+  .toLocaleLowerCase('pt-BR').replace(/[^a-z0-9%.,-]+/g,' ').split(/\s+/)
+  .map(token=>token.replace(/^[.,-]+|[.,-]+$/g,'').trim())
+  .filter(token=>token.length>1&&!STOPWORDS.has(token))
+  .map(token=>SYNONYMS[token]??token);
+}
+function testNumbers(value){
+ // Step numbering is presentation, not a business value or limit.
+ const withoutSteps=String(value??'').replace(/^\s*\d{1,3}[.)]\s*/gm,'');
+ return (withoutSteps.match(/\d+(?:[.,]\d+)?%?/g)??[]).sort().join('\u241f');
+}
+function tokenSimilarity(left,right){
+ const a=new Set(left),b=new Set(right);
+ if(!a.size||!b.size)return 0;
+ let shared=0;
+ for(const token of a)if(b.has(token))shared++;
+ return shared/(a.size+b.size-shared);
+}
+/** True when two suggestions describe the same verification, even if the
+ * steps, title or expected result were reworded. Distinct numbers/limits are
+ * always preserved as independent cases. */
+export function isSameTestCase(left,right){
+ if(!left||!right)return false;
+ if(!String(left.titulo??'').trim()||!String(right.titulo??'').trim())return false;
+ if(scenarioIdentity(left)===scenarioIdentity(right))return true;
+ const numbersLeft=testNumbers(String(left.passos??'')+' '+String(left.esperado??''));
+ const numbersRight=testNumbers(String(right.passos??'')+' '+String(right.esperado??''));
+ if(numbersLeft!==numbersRight)return false;
+ const title=tokenSimilarity(testTokens(left.titulo),testTokens(right.titulo));
+ const steps=tokenSimilarity(testTokens(left.passos),testTokens(right.passos));
+ const expected=tokenSimilarity(testTokens(left.esperado),testTokens(right.esperado));
+ // A materially different outcome is a different test, even with the same
+ // title and steps (e.g. success versus blocked, or distinct limits).
+ if(expected<0.5)return false;
+ // A repeated title alone is not enough: the same title may cover genuinely
+ // different limits, preconditions or outcomes that the tester must check.
+ if(title>=0.92&&(steps>=0.35||expected>=0.75))return true;
+ if(!steps||!expected)return false;
+ if(steps>=0.8&&expected>=0.6)return true;
+ return steps>=0.65&&expected>=0.75&&title>=0.25;
+}
+
 export function taskToGeneratorText(task) {
   const parts = [
     ['Código',task.codigo],['Título',task.titulo],['Tipo de teste',task.tipo_teste],
@@ -59,6 +119,32 @@ export function hasCompleteGeneratedCase(item){
     hasMeaningfulCaseValue(item.passos)&&hasMeaningfulCaseValue(item.esperado));
 }
 
+/** Build the copy-ready format used to paste a single case into external test sites. */
+export function formatGeneratedCaseForCopy(item, scenarioNumber = 1) {
+  const number = String(Math.max(1, Number(scenarioNumber) || 1)).padStart(2, '0');
+  const title = text(item?.titulo) || 'Caso sem título';
+  let stepNumber = 0;
+  const steps = formatNumberedCaseSteps(item?.passos)
+    .split(/\r?\n/).map(line => line.trim()).filter(Boolean)
+    .map(line => {
+      const numbered = line.match(/^\d+[.)]\s+(.*)$/);
+      if (numbered) return (++stepNumber) + '. ' + numbered[1];
+      if (/^[-*•]\s+/.test(line)) return '   ' + line;
+      if (stepNumber === 0) return (++stepNumber) + '. ' + line;
+      return '   ' + line;
+    });
+  const expected = text(item?.esperado);
+  return [
+    'CENÁRIO ' + number + ' - ' + title,
+    '',
+    'Passos',
+    ...steps,
+    '',
+    'Resultado esperado',
+    expected
+  ].join('\n').trim();
+}
+
 export function parseGeneratedCases(markdown) {
   const raw = String(markdown ?? '').replace(/\r\n?/g, '\n');
   const headers = [...raw.matchAll(/^##[ \t]+Cen[aá]rio\b([^\n]*)$/gim)];
@@ -69,7 +155,7 @@ export function parseGeneratedCases(markdown) {
     const end = untilNextHeading<0 ? raw.length : start + untilNextHeading;
     const segment = raw.slice(start,end);
     const rawTitle = headers[index][1].replace(/^\s*\d+\s*(?:[—–:-]\s*)?/, '').replace(/^[—–:-]\s*/, '').trim();
-    const title = clean(rawTitle).replace(/\*\*/g,'').slice(0,240) || 'Cenário '+(index+1);
+    const headerTitle=clean(rawTitle).replace(/\*\*/g,'').slice(0,240);
     const blocks = [...segment.matchAll(/^###[ \t]+([^\n]+)\n([\s\S]*?)(?=^###[ \t]+|$(?![\s\S]))/gm)];
     const fields = new Map(blocks.map(match=>[
       normalized(match[1]).replace(/\*/g,'').normalize('NFD')
@@ -85,6 +171,12 @@ export function parseGeneratedCases(markdown) {
       fields.get('resultados esperados') || fields.get('resultado esperado do teste') ||
       fields.get('comportamento esperado') || '';
     const objective = fields.get('cenario') || fields.get('objetivo') || '';
+    // Recover a descriptive title from the AI's own objective, not from a
+    // local interpretation of the original TF. Generic numbering is rejected
+    // downstream if no descriptive content was supplied.
+    const title=/^cen[áa]rio\s*\d+$/i.test(headerTitle)||!headerTitle?
+      clean(objective).replace(/\*\*/g,'').slice(0,240)||headerTitle||
+      'Cenário '+(index+1):headerTitle;
     const prerequisites = fields.get('pre-requisitos') || fields.get('precondicoes') || '';
     const additional=[
       ['Objetivo',objective],
@@ -107,13 +199,20 @@ export function parseGeneratedCases(markdown) {
 }
 
 export function markScenarioDuplicates(candidates,existing=[]) {
-  const seen = new Set(existing.map(scenarioIdentity));
+  const seen=[...existing];
   return candidates.map(item=>{
-    const identity = scenarioIdentity(item);
-    const duplicate = seen.has(identity);
-    seen.add(identity);
+    // Compare against stored cases AND earlier candidates: the same scenario
+    // reworded in another source part must not cost another test execution.
+    const duplicate = seen.some(previous=>isSameTestCase(item,previous));
+    seen.push(item);
     return {...item,duplicate,selected:item.selected!==false&&!duplicate};
   });
+}
+
+/** Keep only new cases, including removing repeats inside the same AI response. */
+export function onlyNewScenarioCandidates(candidates,existing=[]) {
+  return markScenarioDuplicates(candidates.filter(hasCompleteGeneratedCase),existing)
+    .filter(item=>!item.duplicate);
 }
 
 export function validateReviewedCases(items) {

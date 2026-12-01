@@ -7,6 +7,7 @@ export interface GeneratedCase {
 export const TASK_UUID: RegExp;
 export function taskToGeneratorText(task: Record<string, unknown>): string;
 export function scenarioIdentity(item: Pick<GeneratedCase,"titulo"|"passos"|"esperado">): string;
+export function isSameTestCase(left: Pick<GeneratedCase,"titulo"|"passos"|"esperado">, right: Pick<GeneratedCase,"titulo"|"passos"|"esperado">): boolean;
 export function formatGeneratedCaseForCopy(item: Pick<GeneratedCase, 'titulo'|'passos'|'esperado'>, scenarioNumber?: number): string;
 export function parseGeneratedCases(markdown: string): GeneratedCase[];
 export function formatNumberedCaseSteps(value: string): string;

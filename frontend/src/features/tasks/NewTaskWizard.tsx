@@ -11,6 +11,7 @@ import { formatTaskVersionInput, normalizeTaskVersion } from "../../lib/task-ver
 import { normalizeDraft } from "../../lib/legacy/qa-assistant.mjs";
 import {cleanQaSourceText} from "../../lib/legacy/qa-text-cleaner.mjs";
 import {inspectRequirementSource} from "../../lib/legacy/qa-requirements.mjs";
+import {isSameTestCase} from "../../lib/legacy/qa-workspace.mjs";
 import {
   archiveTaskAiSource, freshTaskAiScenarios,
   mergeTaskAiCreation, onlyNewTaskAiSelections, taskAiFieldValues
@@ -74,17 +75,11 @@ function assertReadable(files: PreparedFile[]) {
     ". Para incluir o conteúdo na análise da IA, cole o texto ou envie um arquivo com texto selecionável."
   );
 }
-function keyOf(item: Pick<SuggestedScenario,"titulo">) {
-  return item.titulo.normalize("NFD").replace(/[\u0300-\u036f]/g, "")
-    .toLocaleLowerCase("pt-BR").replace(/^cen(?:ario|ário)\s*\d+\s*[-—–:.]?\s*/,"")
-    .replace(/[^a-z0-9]+/g," ").trim();
-}
 function addUnique(previous: SuggestedScenario[], candidates: SuggestedScenario[]) {
-  const existing = new Set(previous.map(keyOf));
+  const seen=[...previous];
   return [...previous, ...candidates.filter(item => {
-    const key = keyOf(item);
-    if(!key || existing.has(key)) return false;
-    existing.add(key);
+    if(!item.titulo.trim()||seen.some(existing=>isSameTestCase(item,existing)))return false;
+    seen.push(item);
     return true;
   })].slice(0,50);
 }

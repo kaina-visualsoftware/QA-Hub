@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { sanitizeAiContext, composeFullTaskContext } from "../src/lib/legacy/qa-test-context.mjs";
 import { formatGeneratedPost, validatePostStructure } from "../src/lib/legacy/qa-post-format.mjs";
-import { markScenarioDuplicates, onlyNewScenarioCandidates, validateReviewedCases, parseGeneratedCases, hasCompleteGeneratedCase, formatNumberedCaseSteps } from "../src/lib/legacy/qa-workspace.mjs";
+import { markScenarioDuplicates, onlyNewScenarioCandidates, validateReviewedCases, parseGeneratedCases, hasCompleteGeneratedCase, formatNumberedCaseSteps, isSameTestCase } from "../src/lib/legacy/qa-workspace.mjs";
 
 const task = {
   id: "75e95c7e-bc4a-43dc-90de-9ffddf249b11",
@@ -56,12 +56,39 @@ describe("post e revisão de casos", () => {
         passos:"Abrir   pedido",esperado:"VALOR CERTO"},
       fresh,
       {...fresh,source_index:4},
-      {...fresh,source_index:5,titulo:"Validar outra regra",selected:false}
+      {...fresh,source_index:5,titulo:"Validar outra regra",selected:false},
+      {...fresh,source_index:6,titulo:"Outro resultado",passos:"Solicitar estorno",esperado:"Saldo sem alteração",selected:false}
     ],[existing]);
-    expect(result.map(item=>item.source_index)).toEqual([3,5]);
+    expect(result.map(item=>item.source_index)).toEqual([3,6]);
     expect(result[0].selected).toBe(true);
     expect(result[1].selected).toBe(false);
     expect(result.every(item=>!item.duplicate)).toBe(true);
+  });
+  it("remove paráfrases do mesmo teste: passos e resultado equivalentes", () => {
+    const original={titulo:"Validar desconto negativo",
+      passos:"1. Abrir pedido.\n2. Remover desconto.\n3. Conferir total.",
+      esperado:"O total do pedido é recalculado."};
+    const paraphrase={titulo:"Conferir recálculo após remover desconto",
+      passos:"1. Acessar o pedido.\n2. Excluir o desconto.\n3. Verificar o total.",
+      esperado:"O valor total do pedido é atualizado."};
+    const asCase=(item:typeof original,source_index:number)=>
+      ({...item,source_index,observacoes:"",selected:true});
+    expect(isSameTestCase(original,paraphrase)).toBe(true);
+    expect(onlyNewScenarioCandidates([asCase(paraphrase,1)],[asCase(original,2)])).toHaveLength(0);
+  });
+  it("preserva casos com números, limites ou resultados diferentes", () => {
+    const base={titulo:"Validar desconto de 10%",
+      passos:"1. Abrir pedido.\n2. Aplicar desconto de 10%.\n3. Conferir total.",
+      esperado:"O total do pedido é recalculado."};
+    const boundary={...base,titulo:"Validar desconto de 20%",
+      passos:"1. Abrir pedido.\n2. Aplicar desconto de 20%.\n3. Conferir total."};
+    const otherResult={...base,esperado:"O pedido é bloqueado."};
+    const asCase=(item:typeof base,source_index:number)=>
+      ({...item,source_index,observacoes:"",selected:true});
+    expect(isSameTestCase(base,boundary)).toBe(false);
+    expect(isSameTestCase(base,otherResult)).toBe(false);
+    expect(onlyNewScenarioCandidates([asCase(boundary,1),asCase(otherResult,2)],
+      [asCase(base,3)])).toHaveLength(2);
   });
   it("marca duplicações e exige passos + esperado em cada caso", () => {
     const first = { source_index: 1, titulo: "Validar pedido", passos: "Abrir pedido",

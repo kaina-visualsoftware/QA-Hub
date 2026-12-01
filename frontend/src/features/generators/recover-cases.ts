@@ -1,4 +1,4 @@
-import {onlyNewScenarioCandidates,parseGeneratedCases} from "../../lib/legacy/qa-workspace.mjs";
+import {isSameTestCase,onlyNewScenarioCandidates,parseGeneratedCases} from "../../lib/legacy/qa-workspace.mjs";
 import type {GeneratedCase} from "../../lib/legacy/qa-workspace.mjs";
 import type {GeneratorCheckpoint} from "./batched-stream";
 
@@ -35,11 +35,6 @@ export function recoverCompletedCases(checkpoint:GeneratorCheckpoint):GeneratedC
 export function onlyNewResumedCases(candidates:GeneratedCase[],
  saved:Pick<GeneratedCase,"titulo"|"passos"|"esperado">[],
  pending:Pick<GeneratedCase,"titulo"|"passos"|"esperado">[]):GeneratedCase[]{
- const normalize=(value:string)=>String(value??"").normalize("NFKC")
-  .replace(/\s+/g," ").trim().toLocaleLowerCase("pt-BR");
- const fingerprint=(item:Pick<GeneratedCase,"passos"|"esperado">)=>
-  normalize(item.passos)+"\u241f"+normalize(item.esperado);
- const reviewed=new Set(pending.map(fingerprint));
  return onlyNewScenarioCandidates(candidates,[...saved,...pending])
-  .filter(item=>!reviewed.has(fingerprint(item)));
+  .filter(item=>!pending.some(previous=>isSameTestCase(item,previous)));
 }
