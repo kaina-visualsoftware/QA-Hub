@@ -22,7 +22,11 @@ export function inspectRequirementSource(raw){
     const copiedCard=/^(?:RF|RNF|RN|CA)\s*[- ]?\s*\d{1,4}\s*·\s*.+(?:rascunho|aprovado|arquivado)\s*·\s*\d+\s*cen[aá]rio\(s\)\s*vinculado\(s\)/i;
     if(copiedCard.test(value) ||
        /(?:rascunho|aprovado|arquivado)\s*·\s*\d+\s*cen[aá]rio\(s\)\s*vinculado\(s\)/i.test(value) ||
-       /^(?:preview|pr[eé]via|google drive|arquivo do google drive|download|baixar|abrir)$/i.test(value)){
+       /^(?:preview|pr[eé]via|google drive|arquivo do google drive|download|baixar|abrir|copiar(?: link)?|compartilhar|fechar|ver mais|mostrar mais|carregar mais|voltar|anterior|pr[óo]xim[oa]|next|previous)$/i.test(value) ||
+       /^\[[^\]]+\]\(https?:\/\/[^)\s]+\)\s*$/i.test(value) ||
+       /^p[aá]gina\s+\d+\s+(?:de|of)\s+\d+$/i.test(value) ||
+       /^\d{1,2}\/\d{1,2}\/\d{2,4}(?:\s+\d{1,2}:\d{2})?$/.test(value) ||
+       /^(?:hist[óo]rico de vers[õo]es|sum[aá]rio|[íi]ndice|anexos?|artefatos?|arquivos?|evid[êe]ncias?|cen[aá]rios?|passos|resultado esperado|observa[cç][oõ]es|filtros?|ordena[cç][aã]o)\s*:?\s*$/i.test(value)){
       ignored.push(value);continue;
     }
     const withoutCode=value.replace(/^(?:RF|RNF|RN|CA)\s*[- ]?\s*\d{1,4}\s*(?:[·:]|[.)-])\s*/i,'');
@@ -33,7 +37,9 @@ export function inspectRequirementSource(raw){
        /^(?:\d{3,}\s+)?\d+\s+itens? de requisitos?\b/.test(normalized) ||
        /^problema a resolver\b/.test(normalized) ||
        /^prioridade\s+(?:alta|media|baixa)\s+tipo\b/.test(normalized) ||
-       /^(?:codigo|versao)\s*(?:do documento)?\s*:\s*(?:REQ[- ]?\d+|[\d.]+)\s*$/.test(normalized)){
+       /^(?:codigo|versao)\s*(?:do documento)?\s*:\s*(?:REQ[- ]?\d+|[\d.]+)\s*$/.test(normalized) ||
+    /^(?:autor|aprovado por|emitido em|data de emissao|documento|status)\s*:/.test(normalized) ||
+    /^REQ[- ]?\d+(?:\s+v\d+(?:\.\d+)+)?$/.test(normalized)){
       context.push(value);continue;
     }
     accepted.push(line);
@@ -41,17 +47,20 @@ export function inspectRequirementSource(raw){
   return {text:accepted.join('\n').trim(),context,ignored,raw:original};
 }
 
+const VERIFIABLE=/\b(deve(?:m|ra|rao)?|pode(?:m)?|permitir|possibilitar|exibir|apresentar|calcular|recalcular|bloquear|impedir|validar|mostrar|manter|gerar|listar|registrar|atualizar|salvar|emitir|enviar|consultar|selecionar|remover|adicionar|restringir|obrigat[óo]rio|necess[áa]rio|n[ãa]o|somente|apenas|faturar|processar|aplicar|exigir|tem de|ter de)\b/i;
+const NOISE_ONLY=/^(?:\d[\d\s.,/:()-]*|(?:preview|pr[ée]via|google drive|download|baixar|abrir|copiar(?: link)?|compartilhar|fechar|ver mais|mostrar mais|carregar mais|voltar|anterior|pr[óo]xim[oa]|next|previous)|p[aá]gina\s+\d+\s+(?:de|of)\s+\d+|\d{1,2}\/\d{1,2}\/\d{2,4}(?:\s+\d{1,2}:\d{2})?)$/i;
 function isRequirementCandidate(chunk){
   const text=requirementKey(chunk.body);
-  if(!text||/^\d[\d\s.,/:()-]*$/.test(text))return false;
-  if(/^(?:cliente de origem|cliente solicitante|analista|responsavel|criado em|atualizado em|previsao)\s*:/.test(text) &&
-     !/\b(deve|devem|permitir|validar|registrar|bloquear|impedir)\b/.test(text))return false;
-  if(/^(?:visual software\s+)?especificacao de requisito\b|^\d+\s+itens? de requisitos?\b|^problema a resolver\b/.test(text))return false;
-  // Explicit RF/RN/RNF/CA records remain eligible even if written as a terse
-  // business rule. For unstructured paste, require actionable language rather
-  // than turning every heading, date or entity name into a requirement.
+  if(!text||NOISE_ONLY.test(text)||/\bhttps?:\/\//i.test(text))return false;
+  if(/^(?:cliente de origem|cliente solicitante|analista|responsavel|criado em|atualizado em|previsao|autor|aprovado por|emitido em|data de emissao|documento|status)\s*:/.test(text) &&
+     !VERIFIABLE.test(text))return false;
+  if(/^(?:visual software\s+)?especificacao de requisito\b|^\d+\s+itens? de requisitos?\b|^problema a resolver\b|^REQ[- ]?\d+/.test(text))return false;
+  // Explicit codes are kept only when the body states verifiable behaviour.
+  // A bare code, metadata or a date is never a requirement.
+  if(text.length<(chunk.explicit?8:14))return false;
   if(chunk.explicit)return true;
-  return /\b(deve(?:m|ra|rao)?|pode(?:m)?|permitir|possibilitar|exibir|apresentar|calcular|recalcular|bloquear|impedir|validar|mostrar|manter|gerar|listar|registrar|atualizar|salvar|emitir|enviar|consultar|selecionar|remover|adicionar|restringir|obrigatorio|necessario)\b/i.test(text);
+  if(/^(?:dado|quando|ent[ãa]o|e que)\b/i.test(text))return true;
+  return VERIFIABLE.test(text);
 }
 
 export const requirementKey=value=>tidy(value).normalize('NFD')
@@ -133,8 +142,9 @@ export function parseRequirements(raw,{existing=[]}={}){
       current.criteria.push(value);acceptance=true;continue;
     }
     if(header){
-      push();
-      make(header[1]);continue;
+      // Unknown headings are document sections, not requirements. Known
+      // headings above only set the type; never fabricate an RF from a title.
+      push();continue;
     }
     if(!current)make(value);
     else{

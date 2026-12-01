@@ -5,7 +5,8 @@ import {estimateContextTokens} from "../../lib/token-budget";
  */
 export type SemanticGoal="task"|"post"|"teste"|"requisito";
 export type SemanticCategory=
- "regra"|"aceite"|"antes"|"depois"|"excecao"|"permissao"|"dado"|"resultado"|"contexto";
+ "regra"|"aceite"|"antes"|"depois"|"excecao"|"permissao"|"dado"|"resultado"|"contexto"|
+ "rf"|"rnf"|"rn"|"ca";
 export type SemanticChunk={
  id:string;source:"TF"|"REQ";index:number;start:number;end:number;
  startLine:number;endLine:number;text:string;
@@ -15,7 +16,8 @@ export type VerifiedFact=SemanticFact&{chunkId:string;source:"TF"|"REQ";line:num
 export type ChunkOutcome={id:string;facts:VerifiedFact[];unverified:number;model:string};
 export type SemanticPlan={chunks:SemanticChunk[];task:string;requirements:string};
 const CATEGORY_SET=new Set<SemanticCategory>([
- "regra","aceite","antes","depois","excecao","permissao","dado","resultado","contexto"
+ "regra","aceite","antes","depois","excecao","permissao","dado","resultado","contexto",
+ "rf","rnf","rn","ca"
 ]);
 const limits={TF:30000,REQ:20000} as const;
 export const SEMANTIC_CHUNK_SIZE=3600; // bounded NVIDIA latency per request
@@ -25,10 +27,14 @@ export const SEMANTIC_MAX_CHUNKS=75;
 const identifiers=(text:string)=>new Set((text.match(/\b(?:RF|RNF|REQ|CR|CT)[-_ ]?\d{1,6}\b/gi)??[])
  .map(s=>s.toUpperCase().replace(/[-_ ]/g,"")));
 const priority:Record<SemanticGoal,Record<SemanticCategory,number>>={
- task:{regra:7,aceite:6,antes:8,depois:8,excecao:6,permissao:6,dado:5,resultado:7,contexto:3},
- post:{regra:7,aceite:5,antes:10,depois:10,excecao:6,permissao:7,dado:6,resultado:7,contexto:4},
- teste:{regra:8,aceite:10,antes:5,depois:7,excecao:10,permissao:9,dado:9,resultado:8,contexto:3},
- requisito:{regra:10,aceite:10,antes:2,depois:5,excecao:10,permissao:9,dado:6,resultado:3,contexto:1}
+ task:{regra:7,aceite:6,antes:8,depois:8,excecao:6,permissao:6,dado:5,resultado:7,contexto:3,
+  rf:6,rnf:6,rn:6,ca:6},
+ post:{regra:7,aceite:5,antes:10,depois:10,excecao:6,permissao:7,dado:6,resultado:7,contexto:4,
+  rf:5,rnf:5,rn:5,ca:5},
+ teste:{regra:8,aceite:10,antes:5,depois:7,excecao:10,permissao:9,dado:9,resultado:8,contexto:3,
+  rf:7,rnf:7,rn:8,ca:9},
+ requisito:{regra:10,aceite:10,antes:2,depois:5,excecao:10,permissao:9,dado:6,resultado:3,contexto:1,
+  rf:10,rnf:10,rn:10,ca:10}
 };
 function sourceChunks(input:string,source:"TF"|"REQ"):SemanticChunk[]{
  if(!input.trim())return [];

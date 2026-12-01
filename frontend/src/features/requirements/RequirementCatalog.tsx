@@ -15,6 +15,8 @@ import type { Requirement, RequirementSource } from "./requirements-data";
 import { Check, FileUp, Pencil, Save, Trash2, X } from "lucide-react";
 import {useSemanticContext} from "../generators/useSemanticContext";
 import {SemanticPreparationPanel} from "../generators/SemanticPreparationPanel";
+import {excludedFacts,factKey} from "../generators/semantic-conflicts";
+import {draftsFromVerifiedFacts} from "./requirement-extraction";
 
 function RevisionHistory({ taskId, requirementId }: { taskId: string; requirementId: string }) {
   const q = useQuery({
@@ -88,26 +90,24 @@ export default function RequirementCatalog({
       if (!semantic.ready || !semantic.complete) {
         throw Error("Conclua a análise NVIDIA e revise as citações antes de utilizar os resultados.");
       }
-      const seen = new Set<string>();
-      const quotes = Object.values(semantic.outcomes).flatMap(outcome => outcome.facts)
-        .filter(fact => ["regra", "aceite", "excecao", "permissao"].includes(fact.category))
-        .map(fact => fact.quote.trim())
-        .filter(quote => {
-          if (seen.has(quote)) return false;
-          seen.add(quote);
-          return true;
-        });
-      if (!quotes.length) throw Error("A NVIDIA não encontrou regras ou critérios verificáveis. Nenhum RF foi inventado.");
-      const evidence = quotes.join("\n\n");
-      if (evidence.length > 30000) {
+      // Facts excluded by the QA in conflict review must not reappear here.
+      const excluded=excludedFacts(semantic.conflicts,semantic.conflictDecisions);
+      const facts=Object.values(semantic.outcomes).flatMap(outcome => outcome.facts)
+        .filter(fact => !excluded.has(factKey(fact)));
+      const {drafts,discarded}=draftsFromVerifiedFacts(facts,{existing:records});
+      if (!drafts.length) throw Error("A NVIDIA não classificou nenhum trecho como requisito funcional, não funcional, regra de negócio ou critério de aceite. Nenhum RF foi inventado.");
+      const evidenceLength=drafts.reduce((total,item)=>total+item.quote.length,0);
+      if (evidenceLength > 30000) {
         throw Error("As citações superaram 30.000 caracteres. Revise os blocos; nenhum trecho foi cortado silenciosamente.");
       }
-      const rows = parseRequirements(evidence, { existing: records });
-      const report = inspectRequirementSource(source);
-      setInspection({context: report.context,ignored: report.ignored});
-      setPreview(rows);
+      const report=inspectRequirementSource(source);
+      setInspection({context:[...report.context,
+        ...discarded.map(fact => "["+fact.source+"-L"+fact.line+"; "+fact.category+"] "+fact.quote)],
+        ignored:report.ignored});
+      setPreview(drafts);
       setPreparedSource(source);
-      setMessage(rows.length + " candidato(s) sustentado(s) por citações literais da NVIDIA. Revise títulos, condições e cobertura antes de salvar.");
+      setMessage(drafts.length+" requisito(s) classificado(s) pela NVIDIA (RF/RNF/RN/CA); "+
+        discarded.length+" trecho(s) ficaram como contexto e não viraram requisito. Revise antes de salvar.");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Falha ao preparar as citações verificadas.");
     }
