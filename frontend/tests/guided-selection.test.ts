@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nextAfterSaved, orderedGuideScenarios } from "../src/features/executions/guided-selection";
+import { nextAfterSaved, orderedGuideScenarios, scopeAfterSave, selectionAfterSave } from "../src/features/executions/guided-selection";
 import type { Scenario } from "../src/lib/contracts";
 
 function item(id: string, ordem: number, status: Scenario["status"]): Scenario {
@@ -30,5 +30,19 @@ describe("Guided execution navigation",()=>{
     expect(nextAfterSaved(records,"b","all")).toBe("c");
     expect(nextAfterSaved(records,"d","all")).toBe("d");
     expect(nextAfterSaved(records,"missing","all")).toBeNull();
+  });
+  it("keeps the saved case open when auto-advance is disabled",()=>{
+    expect(selectionAfterSave(false,records,"b","pending")).toBe("b");
+    expect(selectionAfterSave(false,records,"c","all")).toBe("c");
+  });
+  it("honors auto-advance when enabled",()=>{
+    expect(selectionAfterSave(true,records,"b","pending")).toBe("c");
+    expect(selectionAfterSave(true,records,"d","all")).toBe("d");
+  });
+  it("moves to the full review scope when a saved case leaves the pending filter",()=>{
+    expect(scopeAfterSave(false,"pending")).toBe("all");
+    expect(scopeAfterSave(false,"all")).toBe("all");
+    expect(scopeAfterSave(true,"pending")).toBe("pending");
+    expect(scopeAfterSave(true,"all")).toBe("all");
   });
 });

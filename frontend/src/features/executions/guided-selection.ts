@@ -28,3 +28,22 @@ export function nextAfterSaved(
   // Reviewing all cases: continue to the next, but do not endlessly wrap.
   return ordered[currentIndex + 1]?.id ?? currentId;
 }
+
+/** When auto-advance is off the same case stays selected after a saved result. */
+export function selectionAfterSave(
+  autoNext: boolean,
+  scenarios: readonly Scenario[],
+  currentId: string,
+  scope: GuideScope
+): string | null {
+  return autoNext ? nextAfterSaved(scenarios, currentId, scope) : currentId;
+}
+
+/** A saved case is no longer pending; to keep it open for review the filter
+ * must switch to "all" instead of hiding it from the pending queue. */
+export function scopeAfterSave(
+  autoNext: boolean,
+  scope: GuideScope
+): GuideScope {
+  return !autoNext && scope === "pending" ? "all" : scope;
+}
