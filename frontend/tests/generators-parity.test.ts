@@ -90,6 +90,92 @@ describe("post e revisão de casos", () => {
     expect(onlyNewScenarioCandidates([asCase(boundary,1),asCase(otherResult,2)],
       [asCase(base,3)])).toHaveLength(2);
   });
+  it("deduplica paráfrases com IDs de exemplo e resultados reescritos", () => {
+    const reference={
+      titulo:"Validar aplicação de desconto no pedido",
+      passos:"1. Acessar o módulo de pedidos.\n2. Selecionar o pedido 123.\n3. Aplicar desconto de 10%.\n4. Salvar.",
+      esperado:"O total do pedido é recalculado com o desconto aplicado."
+    };
+    const paraphrase={
+      titulo:"Conferir cálculo do total após desconto",
+      passos:"1. Abrir o pedido 456 no módulo de pedidos.\n2. Informar desconto de 10%.\n3. Confirmar a operação.",
+      esperado:"O valor total do pedido passa a refletir o desconto."
+    };
+    const asCase=(item:typeof reference,source_index:number)=>
+      ({...item,source_index,observacoes:"",selected:true});
+    expect(isSameTestCase(reference,paraphrase)).toBe(true);
+    expect(onlyNewScenarioCandidates([asCase(paraphrase,1)],[asCase(reference,2)])).toHaveLength(0);
+  });
+  it("deduplica mesmo com numeração 'Passo 1' e ordem dos passos trocada", () => {
+    const numbered={
+      titulo:"Validar bloqueio de envio sem destinatário",
+      passos:"1. Abrir a tela de envio.\n2. Preencher assunto e corpo.\n3. Acionar Enviar.",
+      esperado:"O sistema bloqueia o envio e exibe mensagem."
+    };
+    const reworded={
+      titulo:"Verificar impedimento de envio sem destinatário",
+      passos:"Passo 1. Acessar a tela de envio.\nPasso 2. Informar assunto e corpo.\nPasso 3. Clicar em Enviar.",
+      esperado:"O envio é impedido com aviso ao usuário."
+    };
+    const ordered={
+      titulo:"Validar cadastro de cliente",
+      passos:"1. Abrir o cadastro.\n2. Preencher nome e CPF.\n3. Salvar.",
+      esperado:"O cliente é cadastrado com sucesso."
+    };
+    const reordered={
+      titulo:"Conferir inclusão de cliente",
+      passos:"1. Acessar o cadastro.\n2. Informar CPF e nome.\n3. Confirmar.",
+      esperado:"O cliente passa a constar na base."
+    };
+    expect(isSameTestCase(numbered,reworded)).toBe(true);
+    expect(isSameTestCase(ordered,reordered)).toBe(true);
+  });
+  it("preserva o mesmo verbo em módulos diferentes", () => {
+    const pedido={
+      titulo:"Validar exclusão de pedido",
+      passos:"1. Abrir a lista de pedidos.\n2. Selecionar o pedido.\n3. Excluir.",
+      esperado:"O pedido é removido da lista."
+    };
+    const cliente={...pedido,titulo:"Validar exclusão de cliente",
+      passos:"1. Abrir a lista de pedidos.\n2. Selecionar o cliente.\n3. Excluir.",
+      esperado:"O cliente é removido da lista."};
+    expect(isSameTestCase(pedido,cliente)).toBe(false);
+    expect(isSameTestCase(
+      {titulo:"Validar envio de e-mail",passos:"1. Abrir a tela.\n2. Enviar e-mail.",
+       esperado:"O e-mail é enviado."},
+      {titulo:"Validar envio de SMS",passos:"1. Abrir a tela.\n2. Enviar SMS.",
+       esperado:"O SMS é enviado."}
+    )).toBe(false);
+  });
+  it("preserva resultados opostos com passos idênticos", () => {
+    const base={titulo:"Validar envio",passos:"1. Abrir tela.\n2. Enviar.",
+      esperado:"O sistema permite o envio."};
+    expect(isSameTestCase(base,{...base,esperado:"O sistema bloqueia o envio."})).toBe(false);
+    expect(isSameTestCase(base,{...base,esperado:"Exibe mensagem de erro."})).toBe(false);
+  });
+  it("deduplica paráfrases no markdown gerado, preservando limites distintos", () => {
+    const markdown=[
+      "## Cenário 01 — Validar aplicação de desconto no pedido",
+      "### Passos",
+      "1. Acessar o módulo de pedidos. 2. Selecionar o pedido 123. 3. Aplicar desconto de 10%. 4. Salvar.",
+      "### Resultado esperado",
+      "O total do pedido é recalculado.",
+      "## Cenário 02 — Conferir cálculo do total após desconto",
+      "### Passos",
+      "1. Abrir o pedido 456 no módulo de pedidos. 2. Informar desconto de 10%. 3. Confirmar.",
+      "### Resultado esperado",
+      "O valor total do pedido passa a refletir o desconto.",
+      "## Cenário 03 — Limite diferente",
+      "### Passos",
+      "1. Abrir o pedido 789. 2. Aplicar desconto de 20%. 3. Salvar.",
+      "### Resultado esperado",
+      "O total do pedido é recalculado."
+    ].join("\n");
+    const unique=onlyNewScenarioCandidates(parseGeneratedCases(markdown));
+    expect(unique).toHaveLength(2);
+    expect(unique[0].passos).toContain("desconto de 10%");
+    expect(unique[1].passos).toContain("desconto de 20%");
+  });
   it("marca duplicações e exige passos + esperado em cada caso", () => {
     const first = { source_index: 1, titulo: "Validar pedido", passos: "Abrir pedido",
       esperado: "Valor certo", observacoes: "", selected: true };
