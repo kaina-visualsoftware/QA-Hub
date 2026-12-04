@@ -106,6 +106,8 @@ try{
 
   const guided=page.getByRole("region",{name:"Execução guiada dos testes"});
   await guided.waitFor();
+  const autoNext=guided.getByRole("checkbox",{name:/Avançar automaticamente após salvar/});
+  const navigationCounter=guided.locator(".qa-guided-navigation span");
   assert.equal(await page.locator(".qa-workflow-anchor").isVisible(),false,
     "A lista deve estar completamente oculta durante o modo guiado");
   assert.equal(await page.getByRole("button",{name:"Guiado",exact:true}).getAttribute("aria-pressed"),"true");
@@ -163,6 +165,19 @@ try{
   assert.equal(task.status,"em_teste");
 
   const second=guided.getByRole("group",{name:"Registrar resultado de Retirar desconto"});
+  await second.waitFor();
+  assert.match(await navigationCounter.innerText(),/Cenário 1 de 2/,
+    "Pending scope must count only pending cases");
+  const nextCase=guided.getByRole("button",{name:"Próximo",exact:true});
+  assert.equal(await nextCase.isDisabled(),false,
+    "Next must stay enabled while another pending case exists");
+  await nextCase.click();
+  await guided.getByRole("group",{name:"Registrar resultado de Kit desdobrado"}).waitFor();
+  assert.match(await navigationCounter.innerText(),/Cenário 2 de 2/);
+  await guided.getByRole("button",{name:"Anterior",exact:true}).click();
+  await second.waitFor();
+  assert.equal(await autoNext.isChecked(),true,"Auto-advance must be the default");
+  await autoNext.uncheck();
   await second.getByRole("button",{name:"Não funcionou"}).click();
   const observation=guided.getByRole("textbox",{name:/Comportamento observado/});
   await observation.fill("a");
@@ -170,9 +185,17 @@ try{
   await observation.fill("Desconto permaneceu aplicado.");
   assert.equal(mutations.length,1,"Typing the observation cannot save results");
   await guided.getByRole("button",{name:"Salvar resultado"}).click();
-  await guided.getByRole("group",{name:"Registrar resultado de Kit desdobrado"}).waitFor();
+  await page.locator(".qa-toast").filter({hasText:"O cenário permanece aberto para revisão"}).waitFor();
+  await second.waitFor();
+  assert.equal(await autoNext.isChecked(),false);
+  assert.equal(await guided.getByRole("button",{name:"Todos",exact:true}).getAttribute("aria-pressed"),"true",
+    "A saved case leaving the pending filter must open the full review scope");
+  assert.match(await navigationCounter.innerText(),/Cenário 2 de 4/);
   assert.equal(scenarios[1].status,"reprovado");
   assert.equal(scenarios[1].obtido,"Desconto permaneceu aplicado.");
+  await autoNext.check();
+  await guided.getByRole("button",{name:/^Pendentes/}).click();
+  await guided.getByRole("group",{name:"Registrar resultado de Kit desdobrado"}).waitFor();
 
   const third=guided.getByRole("group",{name:"Registrar resultado de Kit desdobrado"});
   await third.getByRole("button",{name:"Bloqueado"}).click();
@@ -186,7 +209,7 @@ try{
 
   await guided.getByRole("button",{name:/Revisar todos os resultados/}).click();
   await guided.getByRole("group",{name:"Registrar resultado de Venda sem desconto"}).waitFor();
-  for(let i=0;i<3;i++)await guided.getByRole("button",{name:"Próximo"}).click();
+  for(let i=0;i<3;i++)await guided.getByRole("button",{name:"Próximo",exact:true}).click();
   const historic=guided.getByRole("group",{name:"Registrar resultado de Falha anterior"});
   await historic.waitFor();
   page.once("dialog",dialog=>void dialog.dismiss());
@@ -198,6 +221,18 @@ try{
   await page.waitForFunction(()=>window.document.querySelector(".qa-guided-card .status-chip")?.textContent?.includes("Aprovado"));
   assert.equal(scenarios[3].status,"aprovado");
   assert.equal(scenarios[3].obtido,"","Older failure note must be removed from an approval");
+  assert.equal(await autoNext.isChecked(),true,"Auto-advance must be the default");
+  await autoNext.uncheck();
+  await guided.getByRole("button",{name:"Anterior",exact:true}).click();
+  await guided.getByRole("group",{name:"Registrar resultado de Kit desdobrado"}).waitFor();
+  await guided.getByRole("button",{name:"Anterior",exact:true}).click();
+  await guided.getByRole("group",{name:"Registrar resultado de Retirar desconto"}).waitFor();
+  await guided.getByRole("button",{name:"Anterior",exact:true}).click();
+  await guided.getByRole("group",{name:"Registrar resultado de Venda sem desconto"}).waitFor();
+  assert.equal(await page.evaluate(()=>localStorage.getItem("qa-guided-auto-next")),"false");
+  await autoNext.check();
+  for(let i=0;i<3;i++)await guided.getByRole("button",{name:"Próximo",exact:true}).click();
+  await guided.getByRole("group",{name:"Registrar resultado de Falha anterior"}).waitFor();
   assert.equal(mutations.length,4);
 
   await guided.locator(".qa-guided-evidence-details > summary").click();
