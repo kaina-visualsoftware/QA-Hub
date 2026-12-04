@@ -314,9 +314,11 @@ try{
   assert.equal(scenarios.length,1);
   assert.equal(scenarios[0].status,"nao_executado");
   assert.equal(tasks[0].status,"rascunho");
-  await page.getByText("Nenhum caso novo e completo para adicionar").waitFor({timeout:20000});
+  await page.getByText("Todos os casos gerados já existem").waitFor({timeout:20000});
   assert.equal(await page.locator(".qa-ai-case-review").count(),0,
     "Newly saved cases must disappear from the review");
+  await page.getByRole("button",{name:"Revisar repetidos"}).click();
+  await page.getByRole("button",{name:/Manter .* mesmo assim/}).waitFor();
   // One focused tool at a time: close the generator before opening posts.
   await page.getByRole("button",{name:"Fechar Gerar casos com IA"}).click();
   await page.getByRole("tab",{name:"Relatórios e posts"}).click();
