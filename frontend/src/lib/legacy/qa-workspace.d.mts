@@ -1,8 +1,13 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+export interface DuplicateOrigin {
+  titulo: string;
+  source_index: number | string | null;
+  stored: boolean;
+}
 export interface GeneratedCase {
   source_index: number | string;
   titulo: string; passos: string; esperado: string; observacoes: string;
-  selected: boolean; duplicate?: boolean;
+  selected: boolean; duplicate?: boolean; duplicateOf?: DuplicateOrigin | null;
 }
 export const TASK_UUID: RegExp;
 export function taskToGeneratorText(task: Record<string, unknown>): string;

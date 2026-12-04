@@ -16,7 +16,7 @@ import {
   composeRequirementContext, loadApprovedRequirements, recordRequirementUsage
 } from "../../lib/legacy/qa-requirements-context.mjs";
 import {
-  attachReviewedCases, markScenarioDuplicates, onlyNewScenarioCandidates, parseGeneratedCases,
+  attachReviewedCases, onlyNewScenarioCandidates, parseGeneratedCases,
   hasCompleteGeneratedCase, formatNumberedCaseSteps, formatGeneratedCaseForCopy
 } from "../../lib/legacy/qa-workspace.mjs";
 import type { GeneratedCase } from "../../lib/legacy/qa-workspace.mjs";
@@ -31,6 +31,7 @@ import {generateBatchedWithNvidia,matchesGeneratorCheckpoint,
 import {recoverCompletedCases,onlyNewResumedCases} from "./recover-cases";
 import type {GeneratorCheckpoint,GeneratorBatchProgress} from "./batched-stream";
 import {prepareGeneratorContext} from "./context-preparation";
+import {attachResultMessage, buildCaseReview} from "./case-review";
 import {listRequirementSources} from "../requirements/requirements-data";
 import {listEvidenceFiles} from "../evidence/evidence-files";
 import {planScenarioSources} from "./case-source-plan";
@@ -112,6 +113,8 @@ export default function GeneratorPanel({ task, userId, scenarios, mode, onBusyCh
   const [interruptedPreview,setInterruptedPreview] = useState("");
   const [content, setContent] = useState("");
   const [cases, setCases] = useState<GeneratedCase[]>([]);
+  const [keptDuplicates,setKeptDuplicates]=useState<Set<number>>(()=>new Set());
+  const [duplicatesOpen,setDuplicatesOpen]=useState(false);
   const [generatedCount, setGeneratedCount] = useState(0);
   const [truncated, setTruncated] = useState(false);
   const [dirtyOutput, setDirtyOutput] = useState(false);
@@ -192,6 +195,7 @@ export default function GeneratorPanel({ task, userId, scenarios, mode, onBusyCh
 
   useEffect(() => {
     setRaw(""); setInterruptedPreview(""); setContent(""); setCases([]); setGeneratedCount(0); setConsent(false);
+    setKeptDuplicates(new Set<number>()); setDuplicatesOpen(false);
     setPreset("essencial");setExtra("");setPostFormat("markdown");setCanonicalPost("");
     setMessage(""); setError(""); setDirtyOutput(false);
     setShowSetup(true); setCompleted(false);
@@ -249,10 +253,11 @@ export default function GeneratorPanel({ task, userId, scenarios, mode, onBusyCh
       (!needsCompactReview || (semantic.enabled?semantic.ready:compactApproved))&&
       !semantic.working);
 
-  const available = useMemo(() =>
-    markScenarioDuplicates(cases, scenarios)
-      .flatMap((item, caseIndex) => item.duplicate ? [] : [{...item, caseIndex}]),
-    [cases, scenarios]);
+  const review = useMemo(() =>
+    buildCaseReview(cases, scenarios, keptDuplicates),
+    [cases, scenarios, keptDuplicates]);
+  const available = review.available;
+  const hiddenDuplicates = review.hidden;
   const chosen = available.filter(item => item.selected);
   const invalidSelection = chosen.length > 100 || chosen.some(item =>
     item.titulo.trim().length < 3 || !item.passos.trim() || !item.esperado.trim());
@@ -281,6 +286,15 @@ export default function GeneratorPanel({ task, userId, scenarios, mode, onBusyCh
     const visibleIndices = new Set(available.map(item => item.caseIndex));
     setCases(current => current.map((item,index)=>
       visibleIndices.has(index) ? {...item,selected:value} : item));
+  }
+  function keepDuplicate(index: number) {
+    setKeptDuplicates(current => {
+      const next = new Set(current);
+      next.add(index);
+      return next;
+    });
+    setDuplicatesOpen(true);
+    replaceCase(index,{selected:true});
   }
 
   async function requestRevision(operation:ReviewOperation,caseIndex?:number){
@@ -722,9 +736,10 @@ export default function GeneratorPanel({ task, userId, scenarios, mode, onBusyCh
           });
         } catch (reason) { warnings.push("Rastreabilidade: " + messageOf(reason)); }
       }
-      setCompleted(true);
-      setMessage(saved.inserted + " cenário(s) anexado(s) à TF. Todos começam não executados." +
-        (warnings.length ? " Atenção: " + warnings.join(" | ") : ""));
+      const inserted=Number(saved?.inserted)||0;
+      const skipped=Number(saved?.skipped)||0;
+      setCompleted(inserted>0);
+      setMessage(attachResultMessage(inserted,skipped,warnings));
     } catch (reason) { setError(messageOf(reason)); }
     finally { setBusySave(false); onBusyChange?.(false); }
   }
@@ -1147,6 +1162,9 @@ export default function GeneratorPanel({ task, userId, scenarios, mode, onBusyCh
             <div>
               <strong>{chosen.length} de {available.length} selecionados</strong>
               <small>Os casos serão cadastrados como não executados.</small>
+              {hiddenDuplicates.length > 0 && <small>
+                {hiddenDuplicates.length} repetido(s) ocultado(s) da seleção.
+              </small>}
               {invalidSelection&&<p role="status">
                 Revise título, passos e resultado esperado dos casos selecionados.</p>}
             </div>
@@ -1158,13 +1176,46 @@ export default function GeneratorPanel({ task, userId, scenarios, mode, onBusyCh
         </> : !generating && (generatedCount > 0
           ? <div className="qa-ai-review-empty" role="status">
               <FileCheck2 size={22} aria-hidden="true"/>
-              <strong>Nenhum caso novo e completo para adicionar</strong>
-              <p>Casos repetidos ou sem passos e resultado esperado foram excluídos automaticamente da seleção. Revise a resposta original ou tente outra geração.</p>
+              <strong>{hiddenDuplicates.length > 0
+                ? "Todos os casos gerados já existem"
+                : "Nenhum caso novo e completo para adicionar"}</strong>
+              <p>{hiddenDuplicates.length > 0
+                ? hiddenDuplicates.length+" caso(s) repetido(s) foram ocultados da seleção. Revise antes de decidir se algum deve ser mantido."
+                : "Casos repetidos ou sem passos e resultado esperado foram excluídos automaticamente da seleção. Revise a resposta original ou tente outra geração."}</p>
+              {hiddenDuplicates.length > 0 && <button type="button"
+                onClick={()=>setDuplicatesOpen(true)}>Revisar repetidos</button>}
             </div>
           : <div className="qa-ai-review-empty" role="status">
               <strong>Nenhum caso de teste identificável</strong>
               <p>A resposta não trouxe casos no formato esperado. Tente gerar novamente.</p>
             </div>)}
+        {hiddenDuplicates.length > 0 && <section className="qa-ai-duplicates"
+          aria-label="Casos repetidos ocultados">
+          <details open={duplicatesOpen}
+            onToggle={event=>setDuplicatesOpen(event.currentTarget.open)}>
+            <summary>
+              <strong>{hiddenDuplicates.length} {hiddenDuplicates.length === 1
+                ? "caso repetido ocultado" : "casos repetidos ocultados"}</strong>
+              <span> Nada foi excluído da resposta original.</span>
+            </summary>
+            <ul>
+              {hiddenDuplicates.map(item => <li key={String(item.source_index)+"-"+item.caseIndex}>
+                <div>
+                  <strong>{item.titulo || "Caso sem título"}</strong>
+                  <p>{item.duplicateOf?.stored ? "Já existe na TF" : "Repetido na própria resposta"}
+                    {item.duplicateOf?.titulo
+                      ? " — mesmo cenário de “"+item.duplicateOf.titulo+"”." : "."}</p>
+                  <p className="qa-ai-steps-preview"><b>Passos</b>
+                    <span>{formatNumberedCaseSteps(item.passos).slice(0,240)}
+                      {item.passos.length>240?"…":""}</span></p>
+                </div>
+                <button type="button" disabled={generating||busySave}
+                  aria-label={"Manter "+(item.titulo||"caso sem título")+" mesmo assim"}
+                  onClick={()=>keepDuplicate(item.caseIndex)}>Manter mesmo assim</button>
+              </li>)}
+            </ul>
+          </details>
+        </section>}
       </div>}
       {revisionBusy&&<div className="qa-revision-inflight" role="status">
         {revisionWait?<AiQuotaWait state={revisionWait} onCancel={()=>revisionController.current?.abort()}/>:
