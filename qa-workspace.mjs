@@ -312,15 +312,18 @@ export function parseGeneratedCases(markdown) {
 export function markScenarioDuplicates(candidates,existing=[]) {
   // Profile each case once: the review list re-renders while the user edits,
   // and comparing token sets pairwise would rebuild them thousands of times.
-  const seen=existing.map(caseProfile);
+  const seen=existing.map(item=>({profile:caseProfile(item),item,stored:true}));
   return candidates.map(item=>{
     // Compare against stored cases AND earlier candidates: the same
     // scenario reworded in another source part must not cost another test
     // execution.
     const profile=caseProfile(item);
-    const duplicate=seen.some(previous=>sameProfile(profile,previous));
-    seen.push(profile);
-    return {...item,duplicate,selected:item.selected!==false&&!duplicate};
+    const match=seen.find(previous=>sameProfile(profile,previous.profile));
+    seen.push({profile,item,stored:false});
+    return {...item,duplicate:Boolean(match),
+      duplicateOf:match?{titulo:text(match.item?.titulo),
+        source_index:match.item?.source_index??null,stored:match.stored}:null,
+      selected:item.selected!==false&&!match};
   });
 }
 

@@ -35,9 +35,14 @@ test('parses scenario headings and fields, never inferring a passed state',()=>{
 });
 test('duplicate matching is content based and keeps distinct expectations',()=>{
  const parsed=parseGeneratedCases(markdown);
- const marked=markScenarioDuplicates([...parsed,{...parsed[0],source_index:3}],[parsed[0]]);
- assert.deepEqual(marked.map(x=>x.duplicate),[true,false,true]);
- assert.deepEqual(marked.map(x=>x.selected),[false,true,false]);
+ const marked=markScenarioDuplicates([...parsed,{...parsed[0],source_index:3},
+  {...parsed[1],source_index:4}],[parsed[0]]);
+ assert.deepEqual(marked.map(x=>x.duplicate),[true,false,true,true]);
+ assert.deepEqual(marked.map(x=>x.selected),[false,true,false,false]);
+ assert.equal(marked[0].duplicateOf.stored,true);
+ assert.equal(marked[0].duplicateOf.titulo,'Abrir pedido');
+ assert.equal(marked[3].duplicateOf.stored,false);
+ assert.equal(marked[3].duplicateOf.titulo,'Editar pedido');
  const changed=markScenarioDuplicates([{...parsed[0],esperado:'Erro esperado'}],[parsed[0]]);
  assert.equal(changed[0].duplicate,false);
 });

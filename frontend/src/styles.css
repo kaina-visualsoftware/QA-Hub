@@ -1755,7 +1755,31 @@
  border-radius:12px;background:#f9fcfb;color:#54737b}
 .qa-ai-review-empty strong{font-size:.92rem;color:#1c525d}
 .qa-ai-review-empty p{font-size:.8rem;line-height:1.55;max-width:58ch}
+.qa-ai-review-empty button{min-height:40px;padding:8px 14px;border:1px solid #bcd9d6;
+ border-radius:9px;background:#fff;color:#21635f;font-weight:700;font-size:.78rem;cursor:pointer}
+.qa-ai-review-empty button:hover{background:#eef8f5}
+.qa-ai-review-empty button:focus-visible{outline:3px solid #258b97;outline-offset:2px}
+.qa-ai-duplicates{border:1px solid #eadfc8;border-radius:12px;background:#fffdf6;
+ padding:11px 13px;color:#5c4a2c}
+.qa-ai-duplicates summary{cursor:pointer;font-size:.8rem;color:#6b542f;
+ display:flex;flex-wrap:wrap;gap:4px;align-items:baseline}
+.qa-ai-duplicates summary strong{color:#7a4f18}
+.qa-ai-duplicates summary:focus-visible{outline:3px solid #258b97;outline-offset:3px}
+.qa-ai-duplicates ul{list-style:none;display:grid;gap:9px;margin:10px 0 0;padding:0}
+.qa-ai-duplicates li{display:flex;align-items:flex-start;justify-content:space-between;
+ gap:10px;padding:10px;border:1px solid #eee3cc;border-radius:9px;background:#fff}
+.qa-ai-duplicates li>div{min-width:0;flex:1}
+.qa-ai-duplicates li strong{display:block;font-size:.83rem;color:#3f4f45;overflow-wrap:anywhere}
+.qa-ai-duplicates li p{font-size:.76rem;line-height:1.5;color:#6d604a;margin-top:4px}
+.qa-ai-duplicates li button{flex:0 0 auto;min-height:38px;padding:7px 10px;
+ border:1px solid #d9c8a4;border-radius:9px;background:#fff;color:#7a4f18;
+ font-size:.75rem;font-weight:700;cursor:pointer}
+.qa-ai-duplicates li button:hover:not(:disabled){background:#fdf5e6}
+.qa-ai-duplicates li button:focus-visible{outline:3px solid #258b97;outline-offset:2px}
+.qa-ai-duplicates li button:disabled{opacity:.65;cursor:default}
 @media(max-width:640px){
+ .qa-ai-duplicates li{flex-direction:column}
+ .qa-ai-duplicates li button{width:100%}
  .qa-ai-review-heading{align-items:stretch;gap:10px}
  .qa-ai-review-bulk{width:100%}
  .qa-ai-review-bulk button{flex:1 1 auto}

@@ -184,6 +184,18 @@ describe("post e revisão de casos", () => {
     expect(rows[0].selected).toBe(false);
     expect(() => validateReviewedCases([{ ...first, esperado: "" }])).toThrow(/resultado esperado/i);
   });
+  it("informa a origem de cada repetido para a revisão", () => {
+    const existing = { source_index: 1, titulo: "Validar pedido", passos: "Abrir pedido",
+      esperado: "Valor certo", observacoes: "", selected: true };
+    const fresh = { ...existing, source_index: 3, titulo: "Validar estorno",
+      passos: "Solicitar estorno", esperado: "Saldo atualizado" };
+    const rows = markScenarioDuplicates([
+      { ...existing, source_index: 2 }, fresh, { ...fresh, source_index: 4 }
+    ], [existing]);
+    expect(rows[0].duplicateOf).toMatchObject({ titulo: "Validar pedido", stored: true });
+    expect(rows[1].duplicateOf).toBeNull();
+    expect(rows[2].duplicateOf).toMatchObject({ titulo: "Validar estorno", stored: false });
+  });
 });
 
 describe("geração NVIDIA — limpeza segura dos casos",()=>{
