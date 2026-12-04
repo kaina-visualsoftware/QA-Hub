@@ -126,7 +126,10 @@ function caseProfile(item){
   numbers:testNumbers(String(item?.passos??'')+' '+String(item?.esperado??'')),
   titleNumbers:titleNumbers(item?.titulo),
   polarity:outcomePolarity(item?.esperado),
-  entities:entityGroups(item?.titulo)
+  entities:entityGroups(item?.titulo),
+  // Without a title, the entities mentioned in the steps are the only signal
+  // that separates "excluir pedido" from "excluir cliente".
+  stepEntities:entityGroups([item?.passos,item?.esperado].join(' '))
  };
 }
 function profileSimilarity(left,right){
@@ -146,8 +149,28 @@ function profilesDifferByEntity(left,right){
  for(const group of left.entities)if(right.entities.has(group))return false;
  return true;
 }
+function stepEntitiesDiffer(left,right){
+ if(!left.size||!right.size)return false;
+ // Unlike titles, steps can mention more than one module. Without a title,
+ // any entity present on only one side is evidence of a different test.
+ return left.size!==right.size||[...left].some(group=>!right.has(group));
+}
 function sameProfile(left,right){
- if(!left||!right||!left.titled||!right.titled)return false;
+ if(!left||!right)return false;
+ if(!left.titled||!right.titled){
+   // A missing title is not evidence of equivalence with a titled case.
+   if(left.titled!==right.titled)return false;
+   if(left.identity===right.identity)return true;
+   if(stepEntitiesDiffer(left.stepEntities,right.stepEntities))return false;
+   if(left.numbers!==right.numbers)return false;
+   if(left.polarity&&right.polarity&&left.polarity!==right.polarity)return false;
+   const steps=profileSimilarity(left.steps,right.steps);
+   const expected=profileSimilarity(left.expected,right.expected);
+   if(steps>=0.9&&expected>=0.7)return true;
+   if(steps>=0.78&&expected>=0.5)return true;
+   if(steps>=0.65&&expected>=0.55)return true;
+   return steps>=0.55&&expected>=0.4&&(steps+expected)/2>=0.55;
+ }
  if(left.identity===right.identity)return true;
  // "Regra 1" and "Regra 2" are different rules even when the steps are the
  // same template: a number in the title is part of the case identity.

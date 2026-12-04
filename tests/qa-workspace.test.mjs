@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {taskToGeneratorText,parseGeneratedCases,markScenarioDuplicates,validateReviewedCases,attachReviewedCases,formatNumberedCaseSteps,hasCompleteGeneratedCase} from '../qa-workspace.mjs';
+import {taskToGeneratorText,parseGeneratedCases,markScenarioDuplicates,validateReviewedCases,attachReviewedCases,formatNumberedCaseSteps,hasCompleteGeneratedCase,isSameTestCase} from '../qa-workspace.mjs';
 
 const markdown = `# ROTEIRO
 ## Objetivo
@@ -45,6 +45,16 @@ test('duplicate matching is content based and keeps distinct expectations',()=>{
  assert.equal(marked[3].duplicateOf.titulo,'Editar pedido');
  const changed=markScenarioDuplicates([{...parsed[0],esperado:'Erro esperado'}],[parsed[0]]);
  assert.equal(changed[0].duplicate,false);
+});
+test('untitled cases dedupe by steps and expected while preserving entities and limits',()=>{
+ const base={titulo:'',passos:'1. Abrir a lista de pedidos.\n2. Selecionar o pedido.\n3. Excluir.',esperado:'O pedido é removido da lista.'};
+ const paraphrase={titulo:'',passos:'1. Acessar a lista de pedidos.\n2. Escolher o pedido.\n3. Remover.',esperado:'O pedido deixa de aparecer na lista.'};
+ const otherEntity={...base,passos:'1. Abrir a lista de pedidos.\n2. Selecionar o cliente.\n3. Excluir.',esperado:'O cliente é removido da lista.'};
+ const otherLimit={...base,passos:'1. Abrir a lista de pedidos.\n2. Aplicar desconto de 20%.\n3. Salvar.',esperado:'O total do pedido é recalculado.'};
+ assert.equal(isSameTestCase(base,paraphrase),true);
+ assert.equal(isSameTestCase(base,otherEntity),false);
+ assert.equal(isSameTestCase(base,otherLimit),false);
+ assert.equal(isSameTestCase(base,{...base,titulo:'Excluir pedido'}),false);
 });
 test('TF prompt excludes potentially sensitive detail fields',()=>{
  const text=taskToGeneratorText({codigo:'67866',titulo:'Pedido',descricao:'Verificar saldo',sistema:'Vendas',

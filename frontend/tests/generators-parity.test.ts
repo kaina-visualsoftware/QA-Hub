@@ -153,6 +153,20 @@ describe("post e revisão de casos", () => {
     expect(isSameTestCase(base,{...base,esperado:"O sistema bloqueia o envio."})).toBe(false);
     expect(isSameTestCase(base,{...base,esperado:"Exibe mensagem de erro."})).toBe(false);
   });
+  it("deduplica casos sem título por passos e esperado, preservando entidades e limites", () => {
+    const base={titulo:"",passos:"1. Abrir a lista de pedidos.\n2. Selecionar o pedido.\n3. Excluir.",
+      esperado:"O pedido é removido da lista."};
+    const paraphrase={titulo:"",passos:"1. Acessar a lista de pedidos.\n2. Escolher o pedido.\n3. Remover.",
+      esperado:"O pedido deixa de aparecer na lista."};
+    const otherEntity={...base,passos:"1. Abrir a lista de pedidos.\n2. Selecionar o cliente.\n3. Excluir.",
+      esperado:"O cliente é removido da lista."};
+    const otherLimit={...base,passos:"1. Abrir a lista de pedidos.\n2. Aplicar desconto de 20%.\n3. Salvar.",
+      esperado:"O total do pedido é recalculado."};
+    expect(isSameTestCase(base,paraphrase)).toBe(true);
+    expect(isSameTestCase(base,otherEntity)).toBe(false);
+    expect(isSameTestCase(base,otherLimit)).toBe(false);
+    expect(isSameTestCase(base,{...base,titulo:"Excluir pedido"})).toBe(false);
+  });
   it("deduplica paráfrases no markdown gerado, preservando limites distintos", () => {
     const markdown=[
       "## Cenário 01 — Validar aplicação de desconto no pedido",
