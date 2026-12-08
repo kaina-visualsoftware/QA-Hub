@@ -14,7 +14,7 @@ import type {AiWaitCallback} from "../../lib/ai-retry";
 export type CasePartResult={raw:string;cases:GeneratedCase[]};
 export type CasePartsCheckpoint={
  signature:string;complete:Record<string,CasePartResult>;
- failures:Record<string,string>;
+ failures:Record<string,string>;rawFailures?:Record<string,string>;
 };
 export type CasePartProgress={
  complete:number;total:number;failed:number;active:string[];
@@ -109,9 +109,10 @@ function restrictionsBlock(dossier:TfDossier){
 }
 export function caseCheckpoint(plan:CasePlan,prior?:CasePartsCheckpoint|null):CasePartsCheckpoint{
  if(prior?.signature===plan.signature)return {
-  signature:prior.signature,complete:{...prior.complete},failures:{...prior.failures}
+  signature:prior.signature,complete:{...prior.complete},failures:{...prior.failures},
+  rawFailures:{...(prior.rawFailures??{})}
  };
- return {signature:plan.signature,complete:{},failures:{}};
+ return {signature:plan.signature,complete:{},failures:{},rawFailures:{}};
 }
 export function casePartStatus(plan:CasePlan,cp:CasePartsCheckpoint,active:string[]=[]):CasePartProgress{
  const act=new Set(active);
@@ -163,7 +164,7 @@ export async function generateCasesBySource(plan:CasePlan,{
  const factIndex=targetMode&&dossier?createFactIndex(dossier.facts):null;
  const abort=()=>new DOMException("Geração cancelada.", "AbortError");
  const emit=()=>{
-  onCheckpoint({signature:cp.signature,complete:{...cp.complete},failures:{...cp.failures}});
+  onCheckpoint({signature:cp.signature,complete:{...cp.complete},failures:{...cp.failures},rawFailures:{...(cp.rawFailures??{})}});
   onProgress(casePartStatus(plan,cp,[...active]));
  };
  emit();
@@ -171,7 +172,7 @@ export async function generateCasesBySource(plan:CasePlan,{
   while(cursor<remaining.length){
    if(signal?.aborted)throw abort();
    const part=remaining[cursor++];
-   active.add(part.id);delete cp.failures[part.id];emit();
+   active.add(part.id);delete cp.failures[part.id];delete cp.rawFailures?.[part.id];emit();
    const batch:GeneratorBatchRequest={
     version:2,index:plan.parts.indexOf(part),total:plan.parts.length,
     stage:"source",continuation:0,previousTail:""
@@ -207,13 +208,20 @@ export async function generateCasesBySource(plan:CasePlan,{
      // deterministic source-part ID so the database idempotency key is unique
      // across parts and remains stable when a checkpoint is resumed.
      .map(item=>({...item,source_index:part.id+":"+String(item.source_index)}));
+    if(part.targets?.length&&!usable.length){
+     const declaredNoCoverage=noCases.test(raw)||noTargetCases.test(raw);
+     throw Error(declaredNoCoverage?
+      "A IA declarou que não encontrou lastro suficiente para gerar casos neste grupo. Revise os fatos associados aos alvos e tente novamente; o grupo permanece pendente.":
+      "A resposta da IA não trouxe nenhum caso completo no formato esperado para este grupo. A resposta foi preservada e o grupo permanece pendente para nova tentativa.");
+    }
     if(!usable.length&&!noCases.test(raw)&&!noTargetCases.test(raw))
      throw Error("A NVIDIA não retornou cenários completos com títulos descritivos para "+
       (part.targets?.length?"este grupo de alvos":"esta parte")+".");
     cp.complete[part.id]={raw,cases:usable};
    }catch(err){
     if(signal?.aborted)throw abort();
-    cp.failures[part.id]=message(err).slice(0,300);
+    if(incoming.trim())(cp.rawFailures??={})[part.id]=incoming.slice(0,12000);
+    cp.failures[part.id]=message(err).slice(0,500);
    }finally{
     active.delete(part.id);emit();
    }
@@ -224,7 +232,10 @@ export async function generateCasesBySource(plan:CasePlan,{
  if(signal?.aborted||settled.some(r=>r.status==="rejected"))
   throw abort();
  const result=caseResult(plan,cp,existing);
- if(result.complete===0&&result.failed>0)
-  throw Error("Nenhuma parte foi concluída. Revise os erros e retome os blocos pendentes.");
+ if(result.complete===0&&result.failed>0){
+  const details=Object.entries(cp.failures).map(([id,reason])=>id+": "+reason).join(" | ");
+  throw Error("Nenhuma parte foi concluída. "+(details||"Revise os erros")+
+   " Retome os blocos pendentes após corrigir a causa.");
+ }
  return {...result,checkpoint:cp};
 }

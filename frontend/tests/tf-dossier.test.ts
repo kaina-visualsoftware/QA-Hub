@@ -80,14 +80,27 @@ describe("Fase 1 RAG — dossiê factual da TF",()=>{
   expect(fact!.origins[0].label).toBe("Caso existente 1");
   expect(dossier.facts.some(item=>item.quote.includes("Bloqueio indevido conferido"))).toBe(true);
  });
- it("limita a 400 fatos com aviso explícito, sem descarte silencioso",()=>{
-  const lines=Array.from({length:600},(_,index)=>
+ it("limita a 800 fatos com aviso explícito, sem descarte silencioso",()=>{
+  const lines=Array.from({length:900},(_,index)=>
    "Regra "+index+": o sistema deve aplicar o desconto de "+index+" por cento na linha "+index+".");
   const plan=planScenarioSources({task:baseTask({descricao:lines.join("\n")})});
   const dossier=buildTfDossier({plan});
-  expect(dossier.facts.length).toBeLessThanOrEqual(400);
+  expect(dossier.facts.length).toBeLessThanOrEqual(800);
   expect(dossier.truncated).toBeGreaterThan(0);
-  expect(dossier.warnings.some(warning=>warning.includes("400"))).toBe(true);
+  expect(dossier.warnings.some(warning=>warning.includes("800"))).toBe(true);
+ });
+ it("ignora ruído de navegação e mantém fatos funcionais da fonte",()=>{
+  const plan=planScenarioSources({task:baseTask({descricao:[
+   "Pesquisar...",
+   "Tarefa #153718",
+   "07/12/2026 09:14:16",
+   "https://exemplo.invalid/arquivo",
+   "O sistema separa as configurações de cobrança por empresa."
+  ].join("\n")})});
+  const dossier=buildTfDossier({plan});
+  expect(dossier.facts.some(fact=>fact.quote==="Pesquisar...")).toBe(false);
+  expect(dossier.facts.some(fact=>fact.quote==="Tarefa #153718")).toBe(false);
+  expect(dossier.facts.some(fact=>fact.quote.includes("separa as configurações de cobrança"))).toBe(true);
  });
  it("render respeita o orçamento de caracteres informando o corte",()=>{
   const lines=Array.from({length:600},(_,index)=>

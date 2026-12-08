@@ -19,7 +19,7 @@ const CATEGORY_SET=new Set<SemanticCategory>([
  "regra","aceite","antes","depois","excecao","permissao","dado","resultado","contexto",
  "rf","rnf","rn","ca"
 ]);
-const limits={TF:30000,REQ:20000} as const;
+const limits={TF:45000,REQ:30000} as const;
 export const SEMANTIC_CHUNK_SIZE=3600; // bounded NVIDIA latency per request
 export const SEMANTIC_CHUNK_TOKEN_BUDGET=2800; // estimated, not tokenizer-exact
 export const SEMANTIC_REQUEST_BATCH=8; // retained for compatibility
@@ -85,6 +85,42 @@ export function buildSemanticPlan(task:string,requirements=""):SemanticPlan{
   throw Error("A fonte exige "+chunks.length+" chamadas. Divida a TF para evitar excesso na cota da NVIDIA.");
  return {chunks,task,requirements};
 }
+/** Normalize punctuation, whitespace and accents while retaining offsets
+ * into the original source. A normalized match is returned as the exact
+ * source substring, never as model-authored paraphrase.
+ */
+function normalizedSourceMap(value:string){
+ let normalized="";const starts:number[]=[];const ends:number[]=[];
+ let offset=0,spacePending=false,spaceStart=0,spaceEnd=0;
+ for(const char of value){
+  const start=offset;offset+=char.length;
+  const folded=char.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+  for(const unit of folded){
+   if(/[\p{L}\p{N}%]/u.test(unit)){
+    if(spacePending&&normalized){
+     normalized+=" ";starts.push(spaceStart);ends.push(spaceEnd);
+    }
+    spacePending=false;normalized+=unit;starts.push(start);ends.push(offset);
+   }else if(!spacePending){spacePending=true;spaceStart=start;spaceEnd=offset;}
+   else spaceEnd=offset;
+  }
+ }
+ return {normalized,starts,ends};
+}
+function locateVerifiedQuote(source:string,quote:string){
+ const exact=source.indexOf(quote);
+ if(exact>=0)return {index:exact,quote:source.slice(exact,exact+quote.length)};
+ const sourceMap=normalizedSourceMap(source);
+ const needle=normalizedSourceMap(quote).normalized.trim();
+ if(!needle)return null;
+ const found=sourceMap.normalized.indexOf(needle);
+ if(found<0)return null;
+ const last=found+needle.length-1;
+ const start=sourceMap.starts[found],end=sourceMap.ends[last];
+ if(start===undefined||end===undefined||end<=start)return null;
+ const matched=source.slice(start,end).trim();
+ return matched?{index:source.indexOf(matched,start),quote:matched}:null;
+}
 export function validateSemanticFacts(chunk:SemanticChunk,items:unknown):{
  facts:VerifiedFact[];unverified:number
 }{
@@ -99,14 +135,16 @@ export function validateSemanticFacts(chunk:SemanticChunk,items:unknown):{
   if(!CATEGORY_SET.has(category)||quote.length<10||quote.length>450){
    unverified++;continue;
   }
-  const pos=chunk.text.indexOf(quote);
-  if(pos<0){unverified++;continue;}
-  const fingerprint=category+":"+quote;
+  const located=locateVerifiedQuote(chunk.text,quote);
+  if(!located){unverified++;continue;}
+  const pos=located.index;
+  const verifiedQuote=located.quote;
+  const fingerprint=category+":"+verifiedQuote;
   if(seen.has(fingerprint))continue;
   seen.add(fingerprint);
   const summary=typeof row.summary==="string"?row.summary.trim().slice(0,350):"";
   // summary is for the analyst's convenience only, never a factual source.
-  facts.push({category,quote,summary,chunkId:chunk.id,source:chunk.source,
+  facts.push({category,quote:verifiedQuote,summary,chunkId:chunk.id,source:chunk.source,
    line:chunk.startLine+(chunk.text.slice(0,pos).match(/\n/g)?.length??0)});
  }
  return {facts,unverified};

@@ -77,6 +77,20 @@ describe("Fase 2 RAG — planejador de cobertura",()=>{
    target.intent.includes("impede a troca"));
   expect(negative).toHaveLength(1);
  });
+ it("associa fatos adicionais ao alvo compatível antes de marcá-los como lacuna",()=>{
+  const sourceFact="O sistema mantém as configurações de WhatsApp por empresa, de forma independente.";
+  const plan=planScenarioSources({task:task({
+   descricao:sourceFact,explicacao:"",causa:"",
+   correcao:"Agora o sistema separa as configurações do MyCobrador por empresa.",
+   conclusao:"",observacoes:""
+  })});
+  const dossier=buildTfDossier({plan});
+  const coverage=buildCoveragePlan({dossier});
+  const fact=dossier.facts.find(item=>item.quote===sourceFact)!;
+  const target=coverage.targets.find(item=>item.intent.includes("separa as configurações"))!;
+  expect(target.factIds).toContain(fact.id);
+  expect(coverage.gaps.some(gap=>gap.detail.includes(fact.id))).toBe(false);
+ });
  it("marca alvo já coberto por caso existente sem apagá-lo",()=>{
   const req=requirement();
   const plan=planScenarioSources({task:task(),requirements:[req]});

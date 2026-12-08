@@ -44,10 +44,11 @@ export type TfDossier={
  semanticFacts?:number;
 };
 
-export const DOSSIER_FACT_LIMIT=400;
+export const DOSSIER_FACT_LIMIT=800;
 const MIN_FACT_LENGTH=12;
-const MAX_FACTS_PER_RENDER=400;
+const MAX_FACTS_PER_RENDER=800;
 const LABEL_PREFIX=/^[^:\n]{1,60}:\s+/;
+const NON_FACT_LINE=/^(?:pesquisar(?:\.{3}|…)?|n[ºo°.]?\s*tarefa(?:\s*#?\d+)?|tarefa\s*#?\d+|relacionadas?|m[oó]dulo\s*\/\s*menu|https?:\/\/\S+|v\.\d[\d.]*|(?:\d{1,2}\/){2}\d{2,4}(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?|[\w .-]+\.(?:png|jpe?g|pdf|docx?|xlsx?))$/i;
 const NUMBER_TOKEN=/\d+(?:[.,]\d+)?%?/g;
 const ENTITY_TOKEN=/[A-ZÀ-Ý][\wÀ-ÿ]+(?:[ \t]*(?:>>|>|\/)[ \t]*[A-ZÀ-Ý][\wÀ-ÿ]+)+/g;
 
@@ -92,7 +93,8 @@ export function buildTfDossier({
    if(heading)caseLabel="Caso existente "+heading[1];
    const value=rawLine.replace(LABEL_PREFIX,"").trim();
    // Trailing-colon lines are labels/headers, not verifiable statements.
-   if(!value||/:\s*$/.test(value)||value.length<MIN_FACT_LENGTH)continue;
+   if(!value||/:\s*$/.test(value)||value.length<MIN_FACT_LENGTH||
+    NON_FACT_LINE.test(value))continue;
    const key=canonical(value);
    if(!key)continue;
    const label=source.kind==="existing"&&caseLabel?caseLabel:

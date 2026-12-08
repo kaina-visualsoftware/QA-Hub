@@ -16,6 +16,20 @@ test("only quote from exact source is accepted",()=>{
  assert.equal(result.unverified,1);
  assert.match(result.facts[0].quote,/Não aplicar/);
 });
+test("accepts formatting-only quote differences and returns the exact source substring",()=>{
+ const source='A opção "Separar MyCobrador por empresa" fica desativada.';
+ const payload={choices:[{message:{content:JSON.stringify({facts:[
+  {category:"regra",quote:"A opcao Separar MyCobrador por empresa fica desativada.",
+   summary:"Regra."},
+  {category:"regra",quote:"A opção permite separar empresas automaticamente.",
+   summary:"Paráfrase não verificável."}
+ ]})}}]};
+ const result=parseModelFacts(payload,source);
+ assert.equal(result.valid,true);
+ assert.equal(result.facts.length,1);
+ assert.equal(result.unverified,1);
+ assert.equal(result.facts[0].quote,source.slice(0,-1));
+});
 test("reject unknown categories and outputs that are not structured",()=>{
  const source="Somente gerentes podem editar a permissão. O usuário comum não pode.";
  assert.equal(parseModelFacts({choices:[{message:{content:"isto não é JSON"}}]},source).valid,false);

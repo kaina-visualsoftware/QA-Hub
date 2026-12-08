@@ -219,6 +219,26 @@ describe("F6 — resumable batched SSE generation",()=>{
   expect(result).toContain("**Cenários executados:** ___ / 2");
   expect(result).not.toContain("[Sem cenários");
  });
+ it("does not treat an empty target group as successfully completed",async()=>{
+  const {generateCasesBySource}=await import("../src/features/generators/case-chunk-generation");
+  const plan={
+   signature:"target-empty",overview:"TF 123",sources:[],warnings:[],sourceCount:1,chars:10,
+   parts:[{id:"target:T-001",label:"Alvo T-001",kind:"task" as const,index:0,total:1,line:1,
+    text:"[T-001] Separar configurações por empresa.",targets:[{
+     id:"T-001",intent:"Separar configurações por empresa.",type:"principal",
+     factIds:["F-001"],requirementIds:[],priority:"alta"
+    }]}]
+  };
+  const dossier:any={facts:[],factsById:new Map(),bySource:new Map(),warnings:[],restrictions:"",truncated:0};
+  const request=mock(()=>({text:"[Sem cenários nesta parte]",truncated:false}));
+  const checkpoint:any={signature:"",complete:{},failures:{}};
+  await expect(generateCasesBySource(plan as any,{dossier,request:request as any,
+   onCheckpoint:value=>Object.assign(checkpoint,value)}))
+   .rejects.toThrow(/Nenhuma parte foi concluída/);
+  expect(checkpoint.complete).toEqual({});
+  expect(checkpoint.failures["target:T-001"]).toMatch(/lastro suficiente/);
+  expect(checkpoint.rawFailures["target:T-001"]).toContain("[Sem cenários nesta parte]");
+ });
  it("overlap-safe continuation does not silently remove unrelated prose",()=>{
   const a="Parágrafo original sobre condição.";
   expect(mergeContinuation(a,"Outro assunto.")).toBe(a+"Outro assunto.");

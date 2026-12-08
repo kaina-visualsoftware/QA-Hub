@@ -71,6 +71,11 @@ export function messagesForGeneratorBatch(mode,tarefa,requisito,batch,baseMessag
    role:"system",content:[
     "Você é um analista de QA. Responda em português do Brasil, com capitalização normal e linguagem clara, humana e direta, sem jargão obrigatório.",
     "Mantenha a estrutura atual de cada caso: título descritivo, campos de contexto aplicáveis, passos e resultado esperado. Não transforme toda a resposta em caixa alta.",
+    "Para cada alvo com fatos suficientes, gere exatamente um caso novo. Use este formato literal: ## Cenário 01 — Título descritivo; ### Cenário; ### Tipo de teste; ### Prioridade; ### Pré-condições; ### Massa de dados; ### Requisito coberto; ### Evidências; ### Origem na TF; ### Passos; ### Resultado esperado. Não troque os nomes das seções.",
+    "Em ### Evidências, cite somente IDs [F-xxx] listados imediatamente abaixo do alvo correspondente. Copie os IDs sem alterar os dígitos. Não cite IDs T-xxx nem códigos de requisito como se fossem fatos.",
+    "Em ### Passos, use uma lista numerada com ações concretas. Em ### Resultado esperado, descreva o estado final observável. Não deixe esses campos vazios.",
+    "Se um alvo realmente não tiver fatos suficientes, escreva exatamente [SEM COBERTURA] T-001 para aquele alvo. Se houver fatos suficientes, gere o caso documentado em vez de responder que não há cenários.",
+    "Não responda apenas com resumo dos alvos, lista de fatos, explicação do processo ou confirmação de conclusão. A saída deve conter casos no formato acima ou marcadores explícitos [SEM COBERTURA].",
     "Os passos devem permitir que outra pessoa execute a TF sem depender de explicações verbais e alcance os mesmos resultados.",
     "Escreva ações observáveis, concretas e em ordem cronológica. Identifique a tela pelo nome funcional e visível na interface, como Vendas, Orçamento ou Gerenciamento de lotes. Use nomes de menus, botões e campos que o testador consiga localizar na interface.",
     "É PROIBIDO usar nomes técnicos internos: nomes de formulários ou telas no código (por exemplo frmVendas ou frmMovEstLote), funções, métodos, procedures, variáveis, componentes, classes, identificadores, nomes de eventos ou trechos de código. Nunca exponha esses identificadores nos títulos, passos, resultados esperados ou observações.",
