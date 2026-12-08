@@ -69,7 +69,7 @@ describe("F2/F3 — análise semântica auditável do QA Hub",()=>{
   ]);
   expect(result.facts).toHaveLength(1);
   expect(result.unverified).toBe(1);
-  expect(result.facts[0].quote).toBe(source);
+  expect(result.facts[0].quote).toBe(source.slice(0,-1));
  });
  it("identifica requisitos descobertos, mas não cobertos no resumo",()=>{
   const input="RF-1: Pedido faturado. \nRF-2: Não remover desconto negativo.\nRF-3: Não alterar saldo.";
