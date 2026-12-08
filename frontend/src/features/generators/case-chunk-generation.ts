@@ -207,6 +207,12 @@ export async function generateCasesBySource(plan:CasePlan,{
      // deterministic source-part ID so the database idempotency key is unique
      // across parts and remains stable when a checkpoint is resumed.
      .map(item=>({...item,source_index:part.id+":"+String(item.source_index)}));
+    if(part.targets?.length&&!usable.length){
+     const declaredNoCoverage=noCases.test(raw)||noTargetCases.test(raw);
+     throw Error(declaredNoCoverage?
+      "A IA declarou que não encontrou lastro suficiente para gerar casos neste grupo. Revise os fatos associados aos alvos e tente novamente; o grupo permanece pendente.":
+      "A resposta da IA não trouxe nenhum caso completo no formato esperado para este grupo. A resposta foi preservada e o grupo permanece pendente para nova tentativa.");
+    }
     if(!usable.length&&!noCases.test(raw)&&!noTargetCases.test(raw))
      throw Error("A NVIDIA não retornou cenários completos com títulos descritivos para "+
       (part.targets?.length?"este grupo de alvos":"esta parte")+".");
