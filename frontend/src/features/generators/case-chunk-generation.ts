@@ -14,7 +14,7 @@ import type {AiWaitCallback} from "../../lib/ai-retry";
 export type CasePartResult={raw:string;cases:GeneratedCase[]};
 export type CasePartsCheckpoint={
  signature:string;complete:Record<string,CasePartResult>;
- failures:Record<string,string>;
+ failures:Record<string,string>;rawFailures?:Record<string,string>;
 };
 export type CasePartProgress={
  complete:number;total:number;failed:number;active:string[];
@@ -109,9 +109,10 @@ function restrictionsBlock(dossier:TfDossier){
 }
 export function caseCheckpoint(plan:CasePlan,prior?:CasePartsCheckpoint|null):CasePartsCheckpoint{
  if(prior?.signature===plan.signature)return {
-  signature:prior.signature,complete:{...prior.complete},failures:{...prior.failures}
+  signature:prior.signature,complete:{...prior.complete},failures:{...prior.failures},
+  rawFailures:{...(prior.rawFailures??{})}
  };
- return {signature:plan.signature,complete:{},failures:{}};
+ return {signature:plan.signature,complete:{},failures:{},rawFailures:{}};
 }
 export function casePartStatus(plan:CasePlan,cp:CasePartsCheckpoint,active:string[]=[]):CasePartProgress{
  const act=new Set(active);
@@ -163,7 +164,7 @@ export async function generateCasesBySource(plan:CasePlan,{
  const factIndex=targetMode&&dossier?createFactIndex(dossier.facts):null;
  const abort=()=>new DOMException("Geração cancelada.", "AbortError");
  const emit=()=>{
-  onCheckpoint({signature:cp.signature,complete:{...cp.complete},failures:{...cp.failures}});
+  onCheckpoint({signature:cp.signature,complete:{...cp.complete},failures:{...cp.failures},rawFailures:{...(cp.rawFailures??{})}});
   onProgress(casePartStatus(plan,cp,[...active]));
  };
  emit();
@@ -171,7 +172,7 @@ export async function generateCasesBySource(plan:CasePlan,{
   while(cursor<remaining.length){
    if(signal?.aborted)throw abort();
    const part=remaining[cursor++];
-   active.add(part.id);delete cp.failures[part.id];emit();
+   active.add(part.id);delete cp.failures[part.id];delete cp.rawFailures?.[part.id];emit();
    const batch:GeneratorBatchRequest={
     version:2,index:plan.parts.indexOf(part),total:plan.parts.length,
     stage:"source",continuation:0,previousTail:""
@@ -219,7 +220,8 @@ export async function generateCasesBySource(plan:CasePlan,{
     cp.complete[part.id]={raw,cases:usable};
    }catch(err){
     if(signal?.aborted)throw abort();
-    cp.failures[part.id]=message(err).slice(0,300);
+    if(incoming.trim())(cp.rawFailures??={})[part.id]=incoming.slice(0,12000);
+    cp.failures[part.id]=message(err).slice(0,500);
    }finally{
     active.delete(part.id);emit();
    }
