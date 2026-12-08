@@ -31,6 +31,7 @@ export function CaseSourceStatus({plan,progress,checkpoint,processing=false}:{
    {plan.parts.map((part,index)=>{
     const status=progress?.status[part.id]??"pending";
     const failure=checkpoint?.failures[part.id];
+    const rawFailure=checkpoint?.rawFailures?.[part.id];
     const count=checkpoint?.complete[part.id]?.cases.length??0;
     return <details className={"qa-case-source-item qa-case-source-"+status} key={part.id}>
      <summary>
@@ -49,6 +50,10 @@ export function CaseSourceStatus({plan,progress,checkpoint,processing=false}:{
        "Trecho "+(part.index+1)+"/"+part.total+" · linha "+part.line+" · "}
        {part.text.length.toLocaleString("pt-BR")} caracteres</p>
       {failure&&<p role="status" className="qa-case-source-error">{failure}</p>}
+      {rawFailure&&<details className="qa-case-source-raw">
+       <summary>Resposta recebida da IA (preservada para diagnóstico)</summary>
+       <pre>{rawFailure}</pre>
+      </details>}
       <pre>{part.text}</pre>
      </div>
     </details>;
