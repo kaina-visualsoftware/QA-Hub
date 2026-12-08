@@ -9,22 +9,54 @@ export async function edgeModels({apiKey,trace,modelIds=MODEL_IDS}){
  return discoverModels({apiKey,modelIds,
   onDiscovery:event=>logAiAttempt({...event,correlation_id:trace})});
 }
+/** Wait for a shared quota slot without turning temporary contention into
+ * dozens of failed source parts. The database RPC remains authoritative.
+ * Each waiter re-claims under the advisory lock after the oldest slot expires.
+ */
+function waitForQuota(ms,signal){
+ if(signal?.aborted)return Promise.reject(new ProviderError("aborted"));
+ return new Promise((resolve,reject)=>{
+  const cleanup=()=>signal?.removeEventListener("abort",onAbort);
+  const timer=setTimeout(()=>{cleanup();resolve();},ms);
+  const onAbort=()=>{
+   clearTimeout(timer);cleanup();reject(new ProviderError("aborted"));
+  };
+  signal?.addEventListener("abort",onAbort,{once:true});
+  if(signal?.aborted)onAbort();
+ });
+}
+/** @param {{db:any,signal?:AbortSignal,deadlineAt:number,
+ * wait?:(ms:number,signal?:AbortSignal)=>Promise<void>,
+ * now?:()=>number,jitter?:()=>number}} input */
+export async function reserveQuotaSlot({db,signal,deadlineAt,
+ wait=waitForQuota,now=()=>Date.now(),
+ jitter=()=>Math.floor(Math.random()*350)+100}){
+ while(true){
+  if(signal?.aborted)throw new ProviderError("aborted");
+  let claim;
+  try{claim=await db.rpc("qa_ai_claim_minute_request");}
+  catch{return {allowed:false,kind:"quota_unavailable"};}
+  if(claim.error||!claim.data||typeof claim.data!=="object")
+   return {allowed:false,kind:"quota_unavailable"};
+  if(claim.data.allowed)return {allowed:true};
+  if(claim.data.error==="unauthorized")return {allowed:false,kind:"auth"};
+  const seconds=Math.max(1,Math.min(60,Math.ceil(Number(
+   claim.data.retry_after_seconds)||60)));
+  const delayMs=seconds*1000+Math.max(0,Math.min(1000,jitter()));
+  if(now()+delayMs>=deadlineAt)
+   return {allowed:false,kind:"rate_limited",retryAfterSeconds:seconds};
+  await wait(delayMs,signal);
+ }
+}
 /** @param {{db:any,trace:string,mode:string,model:string,
- * modelIndex:number,messages:unknown[],maxTokens:number}} input */
-export function edgeHooks({db,trace,mode,model,modelIndex,messages,maxTokens}){
+ * modelIndex:number,messages:unknown[],maxTokens:number,
+ * signal?:AbortSignal,deadlineAt:number}} input */
+export function edgeHooks({db,trace,mode,model,modelIndex,messages,maxTokens,
+ signal,deadlineAt}){
  const telemetry={correlation_id:trace,mode,model,prompt_chars:promptChars(messages),
   max_tokens:maxTokens,attempt:modelIndex+1,fallback_model:modelIndex>0};
  return {
-  reserveAttempt:async()=>{
-   const claim=await db.rpc("qa_ai_claim_minute_request");
-   if(claim.error||!claim.data||typeof claim.data!=="object")
-    return {allowed:false,kind:"quota_unavailable"};
-   if(claim.data.allowed)return {allowed:true};
-   const seconds=Math.max(1,Math.min(60,Math.ceil(Number(
-    claim.data.retry_after_seconds)||60)));
-   return {allowed:false,kind:claim.data.error==="unauthorized"?"auth":"rate_limited",
-    retryAfterSeconds:seconds};
-  },
+  reserveAttempt:()=>reserveQuotaSlot({db,signal,deadlineAt}),
   onQuotaDenied:info=>logAiAttempt({...telemetry,stage:"quota",
    started_at:Date.now(),http_status:info.kind==="rate_limited"?429:
     info.kind==="auth"?401:503,outcome:info.kind==="rate_limited"?
@@ -85,7 +117,7 @@ export async function edgeJsonModels({apiKey,db,trace,mode,modelMode,messages,
     fetchImpl,stream:false,options:{...options,max_tokens:maxTokens},maxRetries:0,
     rejectLength:false,timeoutMs,firstTokenTimeoutMs:timeoutMs,
     deadlineAt,fallbackModel:modelIndex>0,
-    ...edgeHooks({db,trace,mode,model,modelIndex,messages,maxTokens})});
+    ...edgeHooks({db,trace,mode,model,modelIndex,messages,maxTokens,deadlineAt})});
    lastStatus=200;
    const value=validate(result.payload);
    if(value!==null&&value!==undefined)
@@ -154,7 +186,7 @@ export async function edgeStreamingModels({apiKey,db,trace,mode,modelMode,
       if(!hasStarted){hasStarted=true;start({started:true});}
       send("chunk",{text:chunk});
      },
-     ...edgeHooks({db,trace,mode,model,modelIndex,messages,maxTokens})});
+     ...edgeHooks({db,trace,mode,model,modelIndex,messages,maxTokens,signal:owner.signal,deadlineAt})});
     if(!hasStarted){error=new ProviderError("empty");continue;}
     send("done",{model,truncated:result.finishReason==="length",
      characters:result.text.length});

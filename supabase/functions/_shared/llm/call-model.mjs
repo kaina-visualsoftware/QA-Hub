@@ -212,7 +212,11 @@ export async function callModel({
   if(reserveAttempt){
    let claim;
    try{claim=await reserveAttempt({model,attempt});}
-   catch{throw new ProviderError("quota_unavailable",{stage:"quota",model});}
+   catch(error){
+    if(error instanceof ProviderError)throw error;
+    throw new ProviderError("quota_unavailable",{stage:"quota",model});
+   }
+   if(signal?.aborted)throw new ProviderError("aborted",{model});
    if(!claim?.allowed){
     const kind=claim?.kind==="auth"?"auth":
      claim?.kind==="rate_limited"?"rate_limited":"quota_unavailable";
