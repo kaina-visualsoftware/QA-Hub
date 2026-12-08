@@ -230,7 +230,7 @@ describe("F6 — resumable batched SSE generation",()=>{
     }]}]
   };
   const dossier:any={facts:[],factsById:new Map(),bySource:new Map(),warnings:[],restrictions:"",truncated:0};
-  const request=vi.fn(async()=>({text:"[Sem cenários nesta parte]",truncated:false}));
+  const request=mock(()=>({text:"[Sem cenários nesta parte]",truncated:false}));
   const checkpoint:any={signature:"",complete:{},failures:{}};
   await expect(generateCasesBySource(plan as any,{dossier,request:request as any,
    onCheckpoint:value=>Object.assign(checkpoint,value)}))
