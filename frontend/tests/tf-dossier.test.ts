@@ -81,7 +81,7 @@ describe("Fase 1 RAG — dossiê factual da TF",()=>{
   expect(dossier.facts.some(item=>item.quote.includes("Bloqueio indevido conferido"))).toBe(true);
  });
  it("limita a 800 fatos com aviso explícito, sem descarte silencioso",()=>{
-  const lines=Array.from({length:600},(_,index)=>
+  const lines=Array.from({length:900},(_,index)=>
    "Regra "+index+": o sistema deve aplicar o desconto de "+index+" por cento na linha "+index+".");
   const plan=planScenarioSources({task:baseTask({descricao:lines.join("\n")})});
   const dossier=buildTfDossier({plan});
