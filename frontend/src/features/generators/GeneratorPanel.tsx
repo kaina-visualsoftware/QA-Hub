@@ -587,6 +587,8 @@ export default function GeneratorPanel({ task, userId, scenarios, mode, onBusyCh
         onProgress:setSourceProgress,
         onPreview:text=>{setActivityPhase("receiving");setSourcePreview(text);}
       });
+      if(freshTargetPlan&&response.allDone&&response.cases.length===0)
+        throw Error("A geração terminou sem produzir casos para os alvos pendentes. Nenhum grupo será considerado coberto; revise as falhas exibidas e retome a geração.");
       setActivityPhase("organizing");
       const nextCases=runResume?
         onlyNewResumedCases(response.cases,scenarios,previousCases):
