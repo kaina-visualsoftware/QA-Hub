@@ -64,7 +64,7 @@ describe("F2/F3 — análise semântica auditável do QA Hub",()=>{
   const source="A opção \"Separar MyCobrador por empresa\" fica desativada.";
   const plan=buildSemanticPlan(source);
   const result=validateSemanticFacts(plan.chunks[0],[
-   {category:"regra",quote:"A opcao Separar MyCobrador por empresa fica desativada",summary:"Regra."},
+   {category:"regra",quote:"A opcao Separar MyCobrador por empresa fica desativada.",summary:"Regra."},
    {category:"regra",quote:"A opção permite separar empresas automaticamente.",summary:"Paráfrase não verificável."}
   ]);
   expect(result.facts).toHaveLength(1);
