@@ -119,5 +119,6 @@ test("shared quota reservation respects deadline and cancellation",async()=>{
  const controller=new AbortController();controller.abort();
  await assert.rejects(()=>reserveQuotaSlot({db:{rpc:async()=>({
   data:{allowed:true},error:null
- })},signal:controller.signal,deadlineAt:10000}),/aborted/i);
+ })},signal:controller.signal,deadlineAt:10000}),
+  error=>error?.kind==="aborted");
 });
