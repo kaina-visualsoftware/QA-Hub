@@ -33,7 +33,7 @@ export const COVERAGE_TARGET_LIMIT=48;
 export const TARGETS_PER_REQUEST=6;
 const MAX_CRITERIA_PER_REQUIREMENT=6;
 const MAX_GAP_DETAILS=30;
-const MAX_FACTS_PER_TARGET=6;
+const MAX_FACTS_PER_TARGET=8;
 const MIN_INTENT_LENGTH=12;
 const NUMBER=/\d+(?:[.,]\d+)?%?/g;
 const PRIORITY_ORDER:Record<CoverageTarget["priority"],number>=
@@ -285,14 +285,39 @@ export function buildCoveragePlan({
   ...target,id:"T-"+String(index+1).padStart(3,"0")
  }));
 
- // 6. Existing cases are references, never new targets.
+ // 6. Attach additional facts to the closest compatible target before
+ // reporting gaps. Requirement identity is authoritative; otherwise require
+ // at least two shared terms and 25% coverage of the target intent. This
+ // avoids both orphaning relevant evidence and attaching by one generic word.
+ const assignedFacts=new Set(targets.flatMap(target=>target.factIds));
+ for(const fact of approvedFacts){
+  if(fact.source==="existing"||assignedFacts.has(fact.id))continue;
+  const factWords=wordsOf(fact.quote);
+  let best:CoverageTarget|undefined,bestScore=0;
+  for(const target of targets){
+   if(target.factIds.length>=MAX_FACTS_PER_TARGET)continue;
+   const sameRequirement=fact.requirementIds.some(code=>
+    target.requirementIds.includes(code));
+   const targetWords=wordsOf(target.intent);
+   let shared=0;
+   for(const word of targetWords)if(factWords.has(word))shared++;
+   const score=targetWords.size?shared/targetWords.size:0;
+   if(sameRequirement){best=target;bestScore=2;break;}
+   if(shared>=2&&score>=0.25&&score>bestScore){
+    best=target;bestScore=score;
+   }
+  }
+  if(best){best.factIds.push(fact.id);assignedFacts.add(fact.id);}
+ }
+
+ // 7. Existing cases are references, never new targets.
  const profiles=profileExisting(existing);
  for(const target of targets){
   const match=bestExistingCase(target,dossier,profiles);
   if(match)target.alreadyCoveredBy=match;
  }
 
- // 7. Facts that did not reach any target stay visible as gaps.
+ // 8. Facts that did not reach any target stay visible as gaps.
  const referenced=new Set(targets.flatMap(target=>target.factIds));
  const uncovered=approvedFacts.filter(fact=>fact.source!=="existing"&&
   !referenced.has(fact.id)&&(fact.requirementIds.length>0||
