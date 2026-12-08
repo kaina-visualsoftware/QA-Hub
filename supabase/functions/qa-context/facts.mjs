@@ -19,9 +19,9 @@ function locateSourceQuote(source,quote){
   let normalized="",starts=[],ends=[],offset=0,pending=false,pStart=0,pEnd=0;
   for(const char of value){
    const start=offset;offset+=char.length;
-   const folded=char.toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g,"");
+   const folded=char.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
    for(const unit of folded){
-    if(/[\\p{L}\\p{N}%]/u.test(unit)){
+    if(/[\p{L}\p{N}%]/u.test(unit)){
      if(pending&&normalized){normalized+=" ";starts.push(pStart);ends.push(pEnd);}
      pending=false;normalized+=unit;starts.push(start);ends.push(offset);
     }else if(!pending){pending=true;pStart=start;pEnd=offset;}
