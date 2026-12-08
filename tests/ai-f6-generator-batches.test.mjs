@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {GENERATOR_STAGE_IDS,parseGeneratorBatch,messagesForGeneratorBatch,
  MAX_CONTINUATIONS} from "../supabase/functions/qa-generators/batches.mjs";
 import {messagesForGenerator} from "../supabase/functions/qa-generators/prompts.mjs";
+import {reserveQuotaSlot} from "../supabase/functions/_shared/llm/edge-runtime.mjs";
 const example=(mode,index,continuation=0)=>({
  version:1,index,total:GENERATOR_STAGE_IDS[mode].length,
  stage:GENERATOR_STAGE_IDS[mode][index],
@@ -84,4 +85,39 @@ test("V2 accepts only bounded source chunks and demands descriptive case heading
  assert.match(messages[0].content,/Sem cenários nesta parte/);
  assert.match(messages[1].content,/preservar o preço unitário/);
  assert.ok(messages[0].content.length<3200);
+});
+
+test("shared quota reservation waits and reclaims instead of failing source parts",async()=>{
+ const waits=[];let calls=0;
+ const db={rpc:async()=>{
+  calls++;
+  return calls<3
+   ?{data:{allowed:false,error:"rate_limited",retry_after_seconds:2},error:null}
+   :{data:{allowed:true},error:null};
+ }};
+ const result=await reserveQuotaSlot({db,deadlineAt:10000,now:()=>0,
+  jitter:()=>0,wait:async(ms)=>{waits.push(ms);}});
+ assert.deepEqual(result,{allowed:true});
+ assert.equal(calls,3);
+ assert.deepEqual(waits,[2000,2000]);
+});
+test("shared quota reservation returns auth and infrastructure failures without waiting",async()=>{
+ const unauthorized=await reserveQuotaSlot({db:{rpc:async()=>({
+  data:{allowed:false,error:"unauthorized"},error:null
+ })},deadlineAt:10000,now:()=>0,wait:async()=>{throw Error("unexpected wait");}});
+ assert.deepEqual(unauthorized,{allowed:false,kind:"auth"});
+ const unavailable=await reserveQuotaSlot({db:{rpc:async()=>({
+  data:null,error:{message:"database unavailable"}
+ })},deadlineAt:10000,now:()=>0,wait:async()=>{throw Error("unexpected wait");}});
+ assert.deepEqual(unavailable,{allowed:false,kind:"quota_unavailable"});
+});
+test("shared quota reservation respects deadline and cancellation",async()=>{
+ const limited=await reserveQuotaSlot({db:{rpc:async()=>({
+  data:{allowed:false,error:"rate_limited",retry_after_seconds:60},error:null
+ })},deadlineAt:1000,now:()=>0,jitter:()=>0,wait:async()=>{throw Error("unexpected wait");}});
+ assert.deepEqual(limited,{allowed:false,kind:"rate_limited",retryAfterSeconds:60});
+ const controller=new AbortController();controller.abort();
+ await assert.rejects(()=>reserveQuotaSlot({db:{rpc:async()=>({
+  data:{allowed:true},error:null
+ })},signal:controller.signal,deadlineAt:10000}),/aborted/i);
 });
