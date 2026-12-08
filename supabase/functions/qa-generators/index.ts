@@ -75,7 +75,7 @@ Deno.serve(async req=>{
   const result=await edgeStreamingModels({
     apiKey:key,db,trace,mode,modelMode:mode,messages,models,maxTokens,
     options:{temperature:0.15},signal:req.signal,
-    timeoutMs:65000,deadlineMs:90000
+    timeoutMs:65000,deadlineMs:150000
   });
   if(!result.ok){
     const mapped=edgeErrorHttp(result.error,{
