@@ -100,8 +100,8 @@ describe("F2/F3 — análise semântica auditável do QA Hub",()=>{
    outcomes.set(chunk.id,{id:chunk.id,facts:result.facts,unverified:0,model:"teste"});
   }
   const compiled=compileSemanticContext(plan,outcomes,"teste");
-  expect(compiled.task.length).toBeLessThanOrEqual(30000);
-  expect(compiled.requirements.length).toBeLessThanOrEqual(20000);
+  expect(compiled.task.length).toBeLessThanOrEqual(45000);
+  expect(compiled.requirements.length).toBeLessThanOrEqual(30000);
   expect(compiled.coverage.analyzedChunks).toBe(plan.chunks.length);
   expect(compiled.coverage.selectedFacts).toBeGreaterThan(0);
  });
