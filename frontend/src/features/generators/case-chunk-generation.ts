@@ -230,7 +230,10 @@ export async function generateCasesBySource(plan:CasePlan,{
  if(signal?.aborted||settled.some(r=>r.status==="rejected"))
   throw abort();
  const result=caseResult(plan,cp,existing);
- if(result.complete===0&&result.failed>0)
-  throw Error("Nenhuma parte foi concluída. Revise os erros e retome os blocos pendentes.");
+ if(result.complete===0&&result.failed>0){
+  const details=Object.entries(cp.failures).map(([id,reason])=>id+": "+reason).join(" | ");
+  throw Error("Nenhuma parte foi concluída. "+(details||"Revise os erros")+
+   " Retome os blocos pendentes após corrigir a causa.");
+ }
  return {...result,checkpoint:cp};
 }
