@@ -234,7 +234,7 @@ describe("F6 — resumable batched SSE generation",()=>{
   const checkpoint:any={signature:"",complete:{},failures:{}};
   await expect(generateCasesBySource(plan as any,{dossier,request:request as any,
    onCheckpoint:value=>Object.assign(checkpoint,value)}))
-   .rejects.toThrow(/lastro suficiente/);
+   .rejects.toThrow(/Nenhuma parte foi concluída/);
   expect(checkpoint.complete).toEqual({});
   expect(checkpoint.failures["target:T-001"]).toMatch(/lastro suficiente/);
  });
