@@ -96,7 +96,7 @@ describe("Fase 1 RAG — dossiê factual da TF",()=>{
    "07/12/2026 09:14:16",
    "https://exemplo.invalid/arquivo",
    "O sistema separa as configurações de cobrança por empresa."
-  ].join("\\n")})});
+  ].join("\n")})});
   const dossier=buildTfDossier({plan});
   expect(dossier.facts.some(fact=>fact.quote==="Pesquisar...")).toBe(false);
   expect(dossier.facts.some(fact=>fact.quote==="Tarefa #153718")).toBe(false);
