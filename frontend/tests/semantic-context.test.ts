@@ -60,6 +60,17 @@ describe("F2/F3 — análise semântica auditável do QA Hub",()=>{
   expect(result.facts[0].chunkId).toBe("TF-001");
   expect(result.facts[0].line).toBe(1);
  });
+ it("aceita diferenças de acento e pontuação, mas armazena a citação original exata",()=>{
+  const source="A opção \"Separar MyCobrador por empresa\" fica desativada.";
+  const plan=buildSemanticPlan(source);
+  const result=validateSemanticFacts(plan.chunks[0],[
+   {category:"regra",quote:"A opcao Separar MyCobrador por empresa fica desativada",summary:"Regra."},
+   {category:"regra",quote:"A opção permite separar empresas automaticamente.",summary:"Paráfrase não verificável."}
+  ]);
+  expect(result.facts).toHaveLength(1);
+  expect(result.unverified).toBe(1);
+  expect(result.facts[0].quote).toBe(source);
+ });
  it("identifica requisitos descobertos, mas não cobertos no resumo",()=>{
   const input="RF-1: Pedido faturado. \nRF-2: Não remover desconto negativo.\nRF-3: Não alterar saldo.";
   const plan=buildSemanticPlan(input);
