@@ -237,6 +237,7 @@ describe("F6 — resumable batched SSE generation",()=>{
    .rejects.toThrow(/Nenhuma parte foi concluída/);
   expect(checkpoint.complete).toEqual({});
   expect(checkpoint.failures["target:T-001"]).toMatch(/lastro suficiente/);
+  expect(checkpoint.rawFailures["target:T-001"]).toContain("[Sem cenários nesta parte]");
  });
  it("overlap-safe continuation does not silently remove unrelated prose",()=>{
   const a="Parágrafo original sobre condição.";
