@@ -153,6 +153,20 @@ describe("post e revisão de casos", () => {
     expect(isSameTestCase(base,{...base,esperado:"O sistema bloqueia o envio."})).toBe(false);
     expect(isSameTestCase(base,{...base,esperado:"Exibe mensagem de erro."})).toBe(false);
   });
+  it("deduplica casos sem título por passos e esperado, preservando entidades e limites", () => {
+    const base={titulo:"",passos:"1. Abrir a lista de pedidos.\n2. Selecionar o pedido.\n3. Excluir.",
+      esperado:"O pedido é removido da lista."};
+    const paraphrase={titulo:"",passos:"1. Acessar a lista de pedidos.\n2. Escolher o pedido.\n3. Remover.",
+      esperado:"O pedido deixa de aparecer na lista."};
+    const otherEntity={...base,passos:"1. Abrir a lista de pedidos.\n2. Selecionar o cliente.\n3. Excluir.",
+      esperado:"O cliente é removido da lista."};
+    const otherLimit={...base,passos:"1. Abrir a lista de pedidos.\n2. Aplicar desconto de 20%.\n3. Salvar.",
+      esperado:"O total do pedido é recalculado."};
+    expect(isSameTestCase(base,paraphrase)).toBe(true);
+    expect(isSameTestCase(base,otherEntity)).toBe(false);
+    expect(isSameTestCase(base,otherLimit)).toBe(false);
+    expect(isSameTestCase(base,{...base,titulo:"Excluir pedido"})).toBe(false);
+  });
   it("deduplica paráfrases no markdown gerado, preservando limites distintos", () => {
     const markdown=[
       "## Cenário 01 — Validar aplicação de desconto no pedido",
@@ -183,6 +197,18 @@ describe("post e revisão de casos", () => {
     expect(rows[0].duplicate).toBe(true);
     expect(rows[0].selected).toBe(false);
     expect(() => validateReviewedCases([{ ...first, esperado: "" }])).toThrow(/resultado esperado/i);
+  });
+  it("informa a origem de cada repetido para a revisão", () => {
+    const existing = { source_index: 1, titulo: "Validar pedido", passos: "Abrir pedido",
+      esperado: "Valor certo", observacoes: "", selected: true };
+    const fresh = { ...existing, source_index: 3, titulo: "Validar estorno",
+      passos: "Solicitar estorno", esperado: "Saldo atualizado" };
+    const rows = markScenarioDuplicates([
+      { ...existing, source_index: 2 }, fresh, { ...fresh, source_index: 4 }
+    ], [existing]);
+    expect(rows[0].duplicateOf).toMatchObject({ titulo: "Validar pedido", stored: true });
+    expect(rows[1].duplicateOf).toBeNull();
+    expect(rows[2].duplicateOf).toMatchObject({ titulo: "Validar estorno", stored: false });
   });
 });
 

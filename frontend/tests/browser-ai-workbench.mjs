@@ -99,9 +99,15 @@ async function fakeBackend(route){
     const input=request.postDataJSON();
     revisionRequests.push(input);
     assert.equal(input.operation,"test_case");
-    assert.ok(input.current.includes("Validar recálculo"));
+    assert.ok(input.current.includes("Validar recálculo")||
+      input.current.includes("Recalcular pedido"));
+    // A marked instruction reproduces an existing stored case on purpose so
+    // the review can prove repeats stay visible and restorable.
+    const duplicate=/reproduzir caso existente/i.test(input.instructions);
     return send({operation:"test_case",provider:"NVIDIA Build",model:"fixture",
-      proposal:"## Cenário — Recalcular pedido sem desconto\n### Cenário\nConferir recálculo.\n### Passos\n1. Abrir pedido\n2. Remover desconto\n### Resultado esperado\nTotal recalculado sem desconto."});
+      proposal:duplicate
+        ?"## Cenário — Remover desconto\n### Passos\nAbrir o pedido\n### Resultado esperado\nValor recalculado"
+        :"## Cenário — Recalcular pedido sem desconto\n### Cenário\nConferir recálculo.\n### Passos\n1. Abrir pedido\n2. Remover desconto\n### Resultado esperado\nTotal recalculado sem desconto."});
   }
   if(path.endsWith("/functions/v1/qa-ai")){
     assert.equal(method,"POST");
@@ -261,17 +267,17 @@ try {
       assert.match(await dialog.locator(".qa-ai-step-flow li.is-current").innerText(),/Configurar/);
       await dialog.getByRole("checkbox",{name:/Autorizo enviar/}).check();
       await dialog.getByRole("button",{name:"Gerar cenários por partes",exact:true}).click();
-      await dialog.getByRole("region",{name:"Partes da TF para gerar cenários"}).waitFor({timeout:10000});
+      await dialog.getByRole("region",{name:/Partes da TF para gerar cenários|Alvos de cobertura para gerar cenários/}).waitFor({timeout:10000});
       await page.waitForFunction(()=>document.querySelector(".qa-modal-surface-cases .qa-modal-close")?.disabled===true);
       assert.equal(await dialog.getByRole("button",{name:"Fechar Gerar casos com IA"}).isDisabled(),true,
         "Close must be disabled while the API request is active");
       assert.match(await dialog.locator(".qa-ai-step-flow li.is-current").innerText(),/Configurar e gerar/);
-      const partsRegion=dialog.getByRole("region",{name:"Partes da TF para gerar cenários"});
-      await partsRegion.getByText(/Parte 1/).waitFor({timeout:10000});
+      const partsRegion=dialog.getByRole("region",{name:/Partes da TF para gerar cenários|Alvos de cobertura para gerar cenários/});
+      await partsRegion.getByText(/Parte 1|Grupo 1/).waitFor({timeout:10000});
       assert.equal(await dialog.locator(".qa-case-source-status progress").count()>0,true);
       assert.equal(await dialog.locator(".qa-ai-step-flow li.is-current").count(),1,
         "Only one stage can be active while the API streams.");
-      assert.match(await partsRegion.innerText(),/Parte 1/,
+      assert.match(await partsRegion.innerText(),/Parte 1|Grupo 1/,
         "A prévia de cada parte deve ser exibida antes da consolidação");
       await page.screenshot({path:"artifacts/mobile-ux/cases-streaming-390.png"});
       for(const width of [320,768,1366]){
@@ -322,6 +328,29 @@ try {
       assert.equal(scenarioWrites,0,"A revision is a draft until the QA explicitly saves cases.");
       assert.equal(auditRows.filter(row=>row.event_type==="test_revision_applied").length,1,
         "Approved individual rewrite must create a private, hash-only audit event.");
+      // A marked revision reproduces a stored case. It must not silently
+      // disappear: the repeat is listed separately and can be restored.
+      await dialog.getByLabel("Orientação para esta revisão (opcional)")
+        .fill("Reproduzir caso existente");
+      await dialog.getByRole("button",{name:"Regerar apenas este caso"}).click();
+      await dialog.getByRole("region",{name:"Comparação da revisão proposta"}).waitFor();
+      await dialog.getByRole("button",{name:"Aplicar somente neste trecho"}).click();
+      await dialog.getByText("Todos os casos gerados já existem").waitFor();
+      assert.equal(await dialog.locator(".qa-ai-case-review").count(),0,
+        "A repeat must leave the default selection list");
+      await dialog.getByRole("button",{name:"Revisar repetidos"}).click();
+      const keepRepeat=dialog.getByRole("button",{name:/Manter .* mesmo assim/});
+      await keepRepeat.waitFor();
+      await keepRepeat.click();
+      const restored=dialog.locator(".qa-ai-case-review")
+        .filter({hasText:"Remover desconto"});
+      await restored.waitFor();
+      assert.equal(await restored.getByRole("checkbox").isChecked(),true,
+        "A restored repeat must return selected for explicit confirmation");
+      assert.match(await dialog.locator(".qa-ai-review-footer").innerText(),
+        /1 de 1 selecionados/);
+      assert.equal(scenarioWrites,0);
+      assert.equal(auditRows.filter(row=>row.event_type==="test_revision_applied").length,2);
     }
     await page.getByRole("button",{name:mode==="Post"?
       "Fechar Gerar post com IA":"Fechar Gerar casos com IA"}).click();

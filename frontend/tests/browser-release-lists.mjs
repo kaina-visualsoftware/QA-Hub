@@ -31,6 +31,10 @@ async function mock(route){
  if(path.endsWith("/rest/v1/qa_equipes"))return send([]);
  if(path.endsWith("/rest/v1/qa_tarefas"))return send([]);
  if(path.endsWith("/rest/v1/qa_cenarios"))return send([]);
+ // The signed-in workspace always loads its first page through this RPC.
+ // It belongs to the login bootstrap, not to the release lists flow, so it
+ // must not be reported as an unexpected call while this fixture measures it.
+ if(path.endsWith("/rest/v1/rpc/qa_search_tasks"))return send({items:[],total:0});
  if(path.endsWith("/rest/v1/qa_release_listas")){
   requests.push(method+" "+path);
   const requestedId=(value)=>value?.replace(/^eq\./,"");

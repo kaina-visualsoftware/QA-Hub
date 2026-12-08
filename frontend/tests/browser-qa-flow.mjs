@@ -214,13 +214,13 @@ async function mock(route){
     const stage=payload.batch?.stage;
     const text=payload.mode==="teste"
       ?stage==="source"?(payload.batch.index===0?
-        "## Cenário 01 — Remover desconto\n### Passos\n1. Acessar pagamentos\n2. Remover desconto\n### Resultado esperado\n- Desconto removido\n## Cenário 02 — Remover desconto\n### Passos\n1. Acessar pagamentos\n2. Remover desconto\n### Resultado esperado\n- Desconto removido":
+        "## Cenário 01 — Remover descontos negativos\n### Passos\n1. Acessar pagamentos\n2. Remover descontos negativos\n### Resultado esperado\n- Descontos negativos removidos\n### Evidências\n[F-001]\n## Cenário 02 — Remover descontos negativos\n### Passos\n1. Acessar pagamentos\n2. Remover descontos negativos\n### Resultado esperado\n- Descontos negativos removidos\n### Evidências\n[F-001]":
         "[Sem cenários nesta parte]"):stage==="setup"
         ?"# ROTEIRO DE TESTES\n## Objetivo\nValidar desconto.\n## Pré-requisitos\n- Pedido criado."
         :stage==="positive"
           // Two intentionally identical cases prove that deduplication still
           // works inside the positive stage, without replaying them in all 5 stages.
-          ?"## Cenário 01 — Remover desconto\n### Passos\n1. Acessar pagamentos\n2. Remover desconto\n### Resultado esperado\n- Desconto removido\n## Cenário 02 — Remover desconto\n### Passos\n1. Acessar pagamentos\n2. Remover desconto\n### Resultado esperado\n- Desconto removido\n"
+          ?"## Cenário 01 — Remover descontos negativos\n### Passos\n1. Acessar pagamentos\n2. Remover descontos negativos\n### Resultado esperado\n- Descontos negativos removidos\n### Evidências\n[F-001]\n## Cenário 02 — Remover descontos negativos\n### Passos\n1. Acessar pagamentos\n2. Remover descontos negativos\n### Resultado esperado\n- Descontos negativos removidos\n### Evidências\n[F-001]\n"
           :stage==="negative"?"[Sem cenários negativos adicionais documentados]"
           :stage==="regression"?"[Sem cenários de regressão adicionais documentados]"
           :"## Resultado dos testes\n- A confirmar."
@@ -298,13 +298,13 @@ try{
   await page.getByText("Versão revisada manualmente").waitFor();
   assert.equal(failNextGenerator,false,"A regeneração deve enviar uma nova chamada à IA");
   assert.equal(await page.getByRole("dialog",{name:"Gerar casos com IA"})
-    .getByText(/Partes analisadas/).count()>0,true,
+    .getByText(/Partes analisadas|Alvos analisados/).count()>0,true,
     "A falha de uma parte deve manter o estado de revisão disponível");
   const acceptRetry=(dialog)=>void dialog.accept();
   page.once("dialog",acceptRetry);
   // After an interrupted stage, the pipeline correctly offers to resume
   // pending batches instead of starting an unrelated fresh run.
-  await page.getByRole("button",{name:/^(?:Retomar \d+ parte\(s\)|Gerar novamente)$/}).click();
+  await page.getByRole("button",{name:/^(?:Retomar \d+ (?:parte|alvo)\(s\)|Gerar novamente)$/}).click();
   page.off("dialog",acceptRetry);
   await page.getByRole("button",{name:/Anexar 1 caso/}).waitFor();
   assert.equal(aiCalls,3,"Geração inicial, regeneração falha e retomada devem ser ações explícitas");
@@ -314,9 +314,11 @@ try{
   assert.equal(scenarios.length,1);
   assert.equal(scenarios[0].status,"nao_executado");
   assert.equal(tasks[0].status,"rascunho");
-  await page.getByText("Nenhum caso novo e completo para adicionar").waitFor({timeout:20000});
+  await page.getByText("Todos os casos gerados já existem").waitFor({timeout:20000});
   assert.equal(await page.locator(".qa-ai-case-review").count(),0,
     "Newly saved cases must disappear from the review");
+  await page.getByRole("button",{name:"Revisar repetidos"}).click();
+  await page.getByRole("button",{name:/Manter .* mesmo assim/}).waitFor();
   // One focused tool at a time: close the generator before opening posts.
   await page.getByRole("button",{name:"Fechar Gerar casos com IA"}).click();
   await page.getByRole("tab",{name:"Relatórios e posts"}).click();

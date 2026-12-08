@@ -3,10 +3,15 @@ export type CaseGroundingIssue = {
   kind: "missing_evidence" | "unknown_evidence" | "ungrounded_numbers" | "ungrounded_entities" | "low_relevance";
   detail: string;
 };
+export interface DuplicateOrigin {
+  titulo: string;
+  source_index: number | string | null;
+  stored: boolean;
+}
 export interface GeneratedCase {
   source_index: number | string;
   titulo: string; passos: string; esperado: string; observacoes: string;
-  selected: boolean; duplicate?: boolean;
+  selected: boolean; duplicate?: boolean; duplicateOf?: DuplicateOrigin | null;
   evidencias?: string[];
   grounding?: CaseGroundingIssue[];
 }
