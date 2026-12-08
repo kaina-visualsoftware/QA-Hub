@@ -8,6 +8,37 @@ const normalize=content=>{
  if(Array.isArray(content))return content.map(x=>typeof x?.text==="string"?x.text:"").join("");
  return typeof content==="string"?content:"";
 };
+/** Match a model quote against the submitted source while tolerating
+ * formatting-only differences. The returned quote is always copied from the
+ * original source; semantic paraphrases are still rejected.
+ */
+function locateSourceQuote(source,quote){
+ const exact=source.indexOf(quote);
+ if(exact>=0)return {index:exact,quote:source.slice(exact,exact+quote.length)};
+ const mapped=value=>{
+  let normalized="",starts=[],ends=[],offset=0,pending=false,pStart=0,pEnd=0;
+  for(const char of value){
+   const start=offset;offset+=char.length;
+   const folded=char.toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g,"");
+   for(const unit of folded){
+    if(/[\\p{L}\\p{N}%]/u.test(unit)){
+     if(pending&&normalized){normalized+=" ";starts.push(pStart);ends.push(pEnd);}
+     pending=false;normalized+=unit;starts.push(start);ends.push(offset);
+    }else if(!pending){pending=true;pStart=start;pEnd=offset;}
+    else pEnd=offset;
+   }
+  }
+  return {normalized,starts,ends};
+ };
+ const original=mapped(source),needle=mapped(quote).normalized.trim();
+ if(!needle)return null;
+ const found=original.normalized.indexOf(needle);
+ if(found<0)return null;
+ const start=original.starts[found],end=original.ends[found+needle.length-1];
+ if(start===undefined||end===undefined||end<=start)return null;
+ const matched=source.slice(start,end).trim();
+ return matched?{index:source.indexOf(matched,start),quote:matched}:null;
+}
 export function parseModelFacts(payload,source){
  if(payload?.choices?.[0]?.finish_reason==="length")
   return {facts:[],unverified:0,valid:false};
@@ -31,13 +62,16 @@ export function parseModelFacts(payload,source){
   if(!row||typeof row!=="object"||!CATEGORIES.includes(row.category)||
    typeof row.quote!=="string"){unverified++;continue;}
   const quote=row.quote.trim();
-  if(quote.length<10||quote.length>450||!source.includes(quote)){
+  if(quote.length<10||quote.length>450){
    unverified++;continue;
   }
-  const fingerprint=row.category+"|"+quote;
+  const located=locateSourceQuote(source,quote);
+  if(!located){unverified++;continue;}
+  const verifiedQuote=located.quote;
+  const fingerprint=row.category+"|"+verifiedQuote;
   if(found.has(fingerprint))continue;
   found.add(fingerprint);
-  facts.push({category:row.category,quote,summary:typeof row.summary==="string"
+  facts.push({category:row.category,quote:verifiedQuote,summary:typeof row.summary==="string"
    ?row.summary.slice(0,350).trim():""});
  }
  return {facts,unverified,valid:true};
