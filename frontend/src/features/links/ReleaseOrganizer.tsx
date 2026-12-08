@@ -37,6 +37,9 @@ export default function ReleaseOrganizer({ task, version, expanded = false }:
   const updateSavedTeam=useCallback((names:string)=>{
     setTeam(names);setOrganized(null);setReviewed(null);setError("");setMessage("");
   },[]);
+  const updateSavedCompat=useCallback((names:string)=>{
+    setCompat(names);setReviewed(null);setError("");setMessage("");
+  },[]);
   function clearResults() {
     setOrganized(null); setReviewed(null); setError(""); setMessage("");
   }
@@ -141,6 +144,8 @@ export default function ReleaseOrganizer({ task, version, expanded = false }:
             <textarea rows={3} maxLength={4000} value={compat}
               onChange={(event) => { setCompat(event.target.value); setReviewed(null); }} />
           </label>
+          {(expanded||opened)&&<ReleaseListsPicker tipo="compatibilidade"
+            value={compat} onChange={updateSavedCompat}/>}
           <label className="field">Assinatura (opcional)
             <input maxLength={240} value={signature}
               onChange={(event) => { setSignature(event.target.value); setReviewed(null); }} />

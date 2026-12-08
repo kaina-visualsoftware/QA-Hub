@@ -3,9 +3,11 @@ import {supabase} from "../../lib/supabase";
 
 export const releaseListScope=z.enum(["pessoal","equipe","global"]);
 export type ReleaseListScope=z.infer<typeof releaseListScope>;
+export const releaseListType=z.enum(["nomes","compatibilidade"]);
+export type ReleaseListType=z.infer<typeof releaseListType>;
 const uuid=z.uuid();
 const listSchema=z.object({
- id:uuid,owner_id:uuid,nome:z.string(),escopo:releaseListScope,
+ id:uuid,owner_id:uuid,nome:z.string(),tipo:releaseListType,escopo:releaseListScope,
  equipe_id:uuid.nullable(),created_at:z.string(),updated_at:z.string()
 });
 const itemSchema=z.object({
@@ -17,14 +19,15 @@ export type ReleaseListItem=z.infer<typeof itemSchema>;
 
 function fail(error:{message:string}|null){if(error)throw Error(error.message);}
 export function normalizeReleaseItem(value:string){
- const cleaned=value.replace(/\\s+/g," ").trim();
+ const cleaned=value.replace(/\s+/g," ").trim();
  if(cleaned.length<2||cleaned.length>90)throw Error("Use um nome de 2 a 90 caracteres.");
  return cleaned;
 }
-export async function releaseLists():Promise<ReleaseList[]>{
+export async function releaseLists(tipo:ReleaseListType="nomes"):Promise<ReleaseList[]>{
+ releaseListType.parse(tipo);
  const {data,error}=await supabase.from("qa_release_listas")
-  .select("id,owner_id,nome,escopo,equipe_id,created_at,updated_at")
-  .order("nome",{ascending:true}).limit(101);
+  .select("id,owner_id,nome,tipo,escopo,equipe_id,created_at,updated_at")
+  .eq("tipo",tipo).order("nome",{ascending:true}).limit(101);
  fail(error);
  if((data??[]).length>100)throw Error("Mais de 100 listas disponíveis. Solicite a revisão do cadastro.");
  return z.array(listSchema).parse(data??[]);
@@ -38,13 +41,14 @@ export async function releaseItems(listId:string):Promise<ReleaseListItem[]>{
  if((data??[]).length>200)throw Error("Esta lista possui itens demais.");
  return z.array(itemSchema).parse(data??[]);
 }
-export async function createReleaseList(userId:string,name:string,scope:ReleaseListScope,teamId:string|null){
- uuid.parse(userId);releaseListScope.parse(scope);
+export async function createReleaseList(userId:string,name:string,scope:ReleaseListScope,
+ teamId:string|null,tipo:ReleaseListType="nomes"){
+ uuid.parse(userId);releaseListScope.parse(scope);releaseListType.parse(tipo);
  const nome=normalizeReleaseItem(name);
  if(scope==="equipe"&&!teamId)throw Error("Escolha uma equipe que você gerencia.");
  const equipe_id=scope==="equipe"?uuid.parse(teamId):null;
  const {data,error}=await supabase.from("qa_release_listas")
-  .insert({owner_id:userId,nome,escopo:scope,equipe_id})
+  .insert({owner_id:userId,nome,tipo,escopo:scope,equipe_id})
   .select("id").single();
  fail(error);
  return uuid.parse(data?.id);

@@ -4,7 +4,7 @@ import { ArrowLeft, ArrowRight, Check, Clipboard, FilePlus2, ListCheck, RotateCc
 import type { ExecutionResult, Scenario, Task } from "../../lib/contracts";
 import { ScenarioEvidencePanel } from "../evidence/ScenarioEvidencePanel";
 import { scenarioStatusLabels } from "../../lib/contracts";
-import { nextAfterSaved, orderedGuideScenarios } from "./guided-selection";
+import { orderedGuideScenarios, scopeAfterSave, selectionAfterSave } from "./guided-selection";
 import { formatGeneratedCaseForCopy } from "../../lib/legacy/qa-workspace.mjs";
 import type { GuideScope } from "./guided-selection";
 
@@ -24,6 +24,10 @@ export default function GuidedExecution({
   onSave: (scenario: Scenario, status: ResultStatus, observed: string) => Promise<boolean>;
   onNewScenario: () => void;
 }) {
+  const [autoNext,setAutoNext]=useState(()=>{
+    try{return window.localStorage.getItem("qa-guided-auto-next")!=="false";}
+    catch{return true;}
+  });
   const [scope, setScope] = useState<GuideScope>("pending");
   const [selectedId, setSelectedId] = useState<string|null>(null);
   const [draft, setDraft] = useState<GuidedDraft>(null);
@@ -72,20 +76,23 @@ export default function GuidedExecution({
       return;
     }
     const currentId=current.id;
-    const next=nextAfterSaved(scenarios,currentId,scope);
+    const next=selectionAfterSave(autoNext,scenarios,currentId,scope);
     setError("");setAnnouncement("");
     try{
       const confirmed=await onSave(current,status,note.trim());
       if(!confirmed)return;
       setDraft(null);setObserved("");
+      setScope(scopeAfterSave(autoNext,scope));
       setSelectedId(next);
       const pendingAfter = scenarios.filter(item=>item.id!==currentId &&
         item.status==="nao_executado").length;
-      setAnnouncement(scope==="pending" && status!=="nao_executado"
-        ? pendingAfter>0
-          ? "Resultado salvo. Próximo cenário pendente disponível."
-          : "Último cenário pendente registrado. Revise os resultados antes de encerrar a TF."
-        : "Resultado salvo. A situação da TF não foi alterada.");
+      setAnnouncement(!autoNext
+        ? "Resultado salvo. O cenário permanece aberto para revisão."
+        : scope==="pending" && status!=="nao_executado"
+          ? pendingAfter>0
+            ? "Resultado salvo. Próximo cenário pendente disponível."
+            : "Último cenário pendente registrado. Revise os resultados antes de encerrar a TF."
+          : "Resultado salvo. A situação da TF não foi alterada.");
       requestAnimationFrame(()=>guideRef.current?.querySelector<HTMLElement>(
         '[data-qa-guided-primary="true"]')?.focus({preventScroll:true}));
     }catch(reason){
@@ -106,6 +113,14 @@ export default function GuidedExecution({
           disabled={busy} aria-pressed={scope==="all"}
           onClick={()=>selectScope("all")}>Todos</button>
       </div>
+        <label className="qa-guided-auto-next">
+          <input type="checkbox" checked={autoNext} disabled={busy}
+            onChange={event=>{
+              const next=event.target.checked;setAutoNext(next);
+              try{window.localStorage.setItem("qa-guided-auto-next",String(next));}catch{}
+            }}/>
+          <span>Avançar automaticamente após salvar</span>
+        </label>
     </div>
     <div className="qa-guided-progress-row">
       <strong>{completed}/{scenarios.length}</strong> executados

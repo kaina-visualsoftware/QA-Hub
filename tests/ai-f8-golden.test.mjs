@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
+import {fileURLToPath} from "node:url";
 import {execFileSync} from "node:child_process";
 const goldens=JSON.parse(readFileSync(new URL("../tests/fixtures/ai-f8-goldens.json",import.meta.url),"utf8"));
 test("F8 goldens cover eight independent synthetic source classes",()=>{
@@ -15,7 +16,7 @@ test("F8 goldens cover eight independent synthetic source classes",()=>{
 });
 test("F8 offline quality report distinguishes policy metrics from real NVIDIA quality",()=>{
  const body=execFileSync(process.execPath,[
-  new URL("../scripts/ai-f8-evaluate.mjs",import.meta.url).pathname,"--json"
+  fileURLToPath(new URL("../scripts/ai-f8-evaluate.mjs",import.meta.url)),"--json"
  ],{encoding:"utf8"});
  const report=JSON.parse(body);
  assert.equal(report.kind,"synthetic_offline_policy_eval");

@@ -2,7 +2,7 @@ import {describe,expect,it} from "vitest";
 import type { Task } from "../src/lib/contracts";
 import {
   combinedInstructions,diagramPresetInstruction,generatorPresetInstruction,
-  generatorPresets,diagramPresets
+  generatorPresets,diagramPresets,postToneInstruction,postTonePresets
 } from "../src/features/generators/ai-presets";
 import {buildDiagramPrompt} from "../src/features/diagrams/diagram-context";
 
@@ -29,6 +29,16 @@ describe("F2 — presets de geração e contexto inspecionável",()=>{
     expect(text).toContain("casos de regressão");
     expect(text).toContain("Conferir retorno do estorno");
     expect(text).not.toContain("senha");
+  });
+  it("oferece tons de post que mudam a redação sem alterar fatos",()=>{
+    expect(postTonePresets.map(item=>item.id)).toEqual(
+      expect.arrayContaining(["direto","didatico","executivo"]));
+    expect(postToneInstruction("__invalid__")).toBe("");
+    const direct=combinedInstructions("post","essencial","","direto");
+    expect(direct).toContain("Tom direto");
+    expect(direct).toContain("Preserve todos os fatos");
+    expect(direct).toContain("Não acrescente informação nova");
+    expect(combinedInstructions("post","essencial","")).toBe("");
   });
   it("inclui o estilo escolhido sem misturar dados da TF no texto livre",()=>{
     const instruction=diagramPresetInstruction("decisoes");

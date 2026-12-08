@@ -41,6 +41,12 @@ no navegador. Os requisitos aprovados e o contexto completo são consultados
 para a TF proprietária; uma TF de outro usuário não pode ter conteúdo enviado
 à IA mesmo quando visível a um administrador.
 Os casos anexados nunca são marcados como executados.
+Antes de gerar o post, escolha o tom **direto**, **didático** ou **executivo**.
+O tom altera vocabulário e extensão, nunca fatos, números, permissões, telas ou
+a ordem obrigatória das seções. Avisos de linguagem (termos internos, frases
+longas, siglas, caixa alta e repetição entre seções) aparecem para revisão e
+não bloqueiam o salvamento nem reescrevem o texto. O post continua exigindo
+revisão humana antes de ser salvo.
 Os documentos são versionados e permanecem privados por RLS.
 
 O Vite dev usa a porta **8765** por compatibilidade com a lista de origens
@@ -88,8 +94,11 @@ o texto/XML original nunca é enviado à base por este recurso.
 
 Na aba **Releases**, o organizador local classifica a lista por status 11/12,
 verifica comunicados autorizados e fornece versões copiáveis em texto e BBCode.
-Nenhuma liberação ou vínculo de TF é inferido automaticamente da lista;
-continua necessária a associação explícita pelo proprietário.
+Compatibilidades também podem ser salvas como listas reutilizáveis: o cadastro
+recebe sistema e versão (`00.00.00.0000`) em campos separados e o aplicativo
+monta a linha `Sistema Versão` e a frase em BBCode. Nenhuma liberação ou vínculo
+de TF é inferido automaticamente da lista; continua necessária a associação
+explícita pelo proprietário.
 
 A extração local de PDF/DOCX foi exercitada no smoke Chromium com arquivos
 sintéticos. A proteção de RLS, upload e download de originais com contas reais

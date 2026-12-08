@@ -74,6 +74,11 @@ describe("F2.1 — revisão assistida de divergências entre fontes",()=>{
   expect(compiled.task).toContain("Não permitir");
   expect(compiled.requirements).not.toContain("Permitir");
   expect(plan.requirements).toContain("Permitir");
+  // Only the reviewed matrix facts may reach the dossier; the excluded side
+  // of the conflict never enters `selected`.
+  expect(compiled.selected).toHaveLength(1);
+  expect(compiled.selected[0].quote).toContain("Não permitir");
+  expect(compiled.coverage.selectedFacts).toBe(compiled.selected.length);
  });
  it("bloqueia a liberação de contexto enquanto houver decisões pendentes",()=>{
   const {outcomes}=prepare(

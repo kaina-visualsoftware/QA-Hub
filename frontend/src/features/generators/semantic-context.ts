@@ -76,7 +76,8 @@ function sourceChunks(input:string,source:"TF"|"REQ"):SemanticChunk[]{
  return chunks;
 }
 export function buildSemanticPlan(task:string,requirements=""):SemanticPlan{
- if(!task.trim())throw Error("A TF não contém contexto para preparar.");
+ if(!task.trim()&&!requirements.trim())
+  throw Error("A TF não contém contexto para preparar.");
  if(task.length>250000||requirements.length>250000)
   throw Error("Fonte extensa demais para o processamento semântico. Divida em documentos menores.");
  const chunks=[...sourceChunks(task,"TF"),...sourceChunks(requirements,"REQ")];
@@ -120,8 +121,11 @@ export function compileSemanticContext(plan:SemanticPlan,outcomes:Map<string,Chu
  goal:SemanticGoal,options:{excluded?:Set<string>;reviewNote?:string}={}){
  const originalBySource={TF:plan.task,REQ:plan.requirements};
  const result:{TF:string;REQ:string}={TF:"",REQ:""};
- let budgetOmissions=0,selectedFacts=0;
- const selectedQuotes:string[]=[];
+ let budgetOmissions=0;
+ // Exactly the facts shown in the reviewed matrix. Budget omissions never
+ // enter this list, so an approved digest cannot smuggle unreviewed quotes
+ // into the dossier.
+ const selected:VerifiedFact[]=[];
  for(const source of ["TF","REQ"] as const){
   const note=source==="TF"?(options.reviewNote??""):"";
   const budget=limits[source],header=[
@@ -153,13 +157,13 @@ export function compileSemanticContext(plan:SemanticPlan,outcomes:Map<string,Chu
   for(const fact of ordered){
    const next="["+source+"-L"+fact.line+"; "+fact.category+"] "+fact.quote;
    if(size+next.length+1>budget){budgetOmissions++;continue;}
-   size+=next.length+1;lines.push(next);selectedQuotes.push(fact.quote);selectedFacts++;
+   size+=next.length+1;lines.push(next);selected.push(fact);
   }
   result[source]=lines.length?header+lines.join("\n"):"";
   if(result[source].length>budget)throw Error("Falha ao respeitar limite de contexto.");
  }
  const allIds=new Set([...identifiers(originalBySource.TF),...identifiers(originalBySource.REQ)]);
- const covered=new Set(selectedQuotes.flatMap(q=>[...identifiers(q)]));
+ const covered=new Set(selected.flatMap(fact=>[...identifiers(fact.quote)]));
  const missingIds=[...allIds].filter(id=>!covered.has(id)).sort();
  const coverage:SemanticCoverage={
   totalChunks:plan.chunks.length,analyzedChunks:plan.chunks.filter(c=>outcomes.has(c.id)).length,
@@ -167,7 +171,8 @@ export function compileSemanticContext(plan:SemanticPlan,outcomes:Map<string,Chu
   totalFacts:[...outcomes.values()].reduce((n,out)=>n+out.facts.length,0),
   unverifiedQuotes:[...outcomes.values()].reduce((n,out)=>n+out.unverified,0),
   requirementIds:[...allIds].sort(),coveredIds:[...covered].filter(id=>allIds.has(id)).sort(),
-  missingIds,budgetOmissions,selectedFacts
+  missingIds,budgetOmissions,selectedFacts:selected.length
  };
- return {task:result.TF,requirements:result.REQ,coverage};
+ return {task:result.TF,requirements:result.REQ,coverage,selected,
+  reviewNote:options.reviewNote??""};
 }

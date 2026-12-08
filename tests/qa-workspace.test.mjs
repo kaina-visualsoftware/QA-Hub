@@ -33,6 +33,16 @@ test('parses scenario headings and fields, never inferring a passed state',()=>{
  assert.ok(parsed.every(x=>x.selected));
  assert.ok(parsed.every(x=>!('status' in x)));
 });
+test('evidence refs are parsed, normalized and preserved in observations',()=>{
+ const parsed=parseGeneratedCases([
+  '## Cenário 01 — Descontos negativos',
+  '### Passos','1. Acessar pagamentos','### Resultado esperado',
+  '- Descontos removidos.','### Evidências','[F-1, F-003]'
+ ].join('\n'));
+ assert.equal(parsed.length,1);
+ assert.deepEqual(parsed[0].evidencias,['F-001','F-003']);
+ assert.match(parsed[0].observacoes,/Evidências:\n\[F-1, F-003\]/);
+});
 test('duplicate matching is content based and keeps distinct expectations',()=>{
  const parsed=parseGeneratedCases(markdown);
  const marked=markScenarioDuplicates([...parsed,{...parsed[0],source_index:3}],[parsed[0]]);

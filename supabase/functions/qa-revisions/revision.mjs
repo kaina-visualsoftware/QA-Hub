@@ -21,7 +21,7 @@ export function revisionMessages(data){
    isPost?
     "Reescreva APENAS o trecho solicitado. Mantenha exatamente a linguagem de formatação: "+data.format+
     ". Se houver marcadores [Imagem: ...], preserve-os. Não devolva um post completo.":
-    "Devolva UM cenário em Markdown: ## Cenário — título, ### Cenário, ### Passos, ### Resultado esperado. Nunca afirme que o teste já foi executado.",
+    "Devolva UM cenário em Markdown: ## Cenário — título, ### Cenário, ### Evidências, ### Passos, ### Resultado esperado. Preserve os IDs [F-xxx] da seção Evidências original; só os altere se os fatos mudarem, usando [SEM COBERTURA] quando não houver lastro. Nunca afirme que o teste já foi executado.",
    "Responda somente com o trecho revisado, sem comentários, sem cercas de código e sem título adicional.",
    "Se o material não sustentar uma mudança factual, preserve os fatos e melhore apenas clareza e organização."
   ].join("\n")},

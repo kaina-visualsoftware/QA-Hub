@@ -1,8 +1,14 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+export type CaseGroundingIssue = {
+  kind: "missing_evidence" | "unknown_evidence" | "ungrounded_numbers" | "ungrounded_entities" | "low_relevance";
+  detail: string;
+};
 export interface GeneratedCase {
   source_index: number | string;
   titulo: string; passos: string; esperado: string; observacoes: string;
   selected: boolean; duplicate?: boolean;
+  evidencias?: string[];
+  grounding?: CaseGroundingIssue[];
 }
 export const TASK_UUID: RegExp;
 export function taskToGeneratorText(task: Record<string, unknown>): string;

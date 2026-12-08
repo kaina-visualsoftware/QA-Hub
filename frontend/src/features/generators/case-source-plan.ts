@@ -2,7 +2,14 @@ import type {Task,Scenario} from "../../lib/contracts";
 import {sanitizeAiContext} from "../../lib/legacy/qa-test-context.mjs";
 
 export type CaseSource={id:string;label:string;kind:"task"|"original"|"file"|"requirement"|"document"|"existing"|"evidence";text:string};
-export type CasePart={id:string;label:string;kind:CaseSource["kind"];index:number;total:number;line:number;text:string};
+/** Fase 2 RAG — alvo de cobertura que uma parte do plano representa.
+ * A parte deixa de ser um trecho bruto da fonte e passa a agrupar alvos
+ * derivados do dossiê, cada um com os fatos que o sustentam. */
+export type CasePartTarget={
+ id:string;intent:string;type:string;factIds:string[];
+ requirementIds:string[];priority:string;alreadyCoveredBy?:string;
+};
+export type CasePart={id:string;label:string;kind:CaseSource["kind"];index:number;total:number;line:number;text:string;targets?:CasePartTarget[]};
 export type CasePlan={signature:string;parts:CasePart[];sources:CaseSource[];warnings:string[];sourceCount:number;chars:number;overview:string};
 export type CaseRequirement={id:string;codigo:string;titulo:string;descricao:string;criterios_aceite:string;estado?:string};
 export type CaseFile={id:string;tipo_fonte:string;nome_arquivo?:string|null;texto_extraido:string;mime?:string|null;versao?:number|null};
@@ -126,10 +133,14 @@ export function planScenarioSources({
     (file.descricao?.trim()?" será considerada.": " está indisponível."));
  }
  // Existing cases inform regression and prevent variations of the same test.
+ // Obtido/observações are real executed evidence, not decoration: they feed
+ // the dossier as facts with "Caso existente N" provenance.
  if(scenarios.length){
   const existing=scenarios.map((c,i)=>[
    "Caso existente "+(i+1)+": "+caseTitle(c.titulo),
    field("Passos",c.passos),field("Esperado",c.esperado),
+   field("Resultado obtido",c.obtido),
+   field("Observações",c.observacoes),
    field("Situação",c.status)
   ].filter(Boolean).join("\n")).join("\n\n");
   sources.push({id:"existing",label:"Cenários já cadastrados",kind:"existing",text:existing});

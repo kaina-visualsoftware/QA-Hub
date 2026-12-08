@@ -20,10 +20,11 @@ function stageLabel(stage:SemanticRequestStage|undefined){
 }
 type SemanticState=ReturnType<typeof useSemanticContext>;
 export function SemanticPreparationPanel({semantic,authorized,disabled=false,onConflictDecision,
- children,onGenerate,canGenerate=false}:{
+ children,onGenerate,canGenerate=false,mode="post"}:{
  semantic:SemanticState;authorized:boolean;disabled?:boolean;
  onConflictDecision?:(item:SemanticConflict,decision:ConflictDecision)=>Promise<void>;
  children?:ReactNode;onGenerate?:()=>void;canGenerate?:boolean;
+ mode?:"post"|"teste";
 }){
  const {plan,digest}=semantic;
  const [auditError,setAuditError]=useState("");
@@ -31,10 +32,9 @@ export function SemanticPreparationPanel({semantic,authorized,disabled=false,onC
   <div className="qa-semantic-heading">
    <FileSearch size={20} aria-hidden="true"/>
    <div><strong>Análise automática do texto extenso</strong>
-    <p>O conteúdo ultrapassa o limite de uma chamada. A IA lê todas as partes em sequência
-     e identifica evidências verificáveis; você confere os resultados antes de gerar.
-     Se a NVIDIA não responder, nenhuma extração local será feita e apenas os
-     blocos concluídos pela IA serão mantidos.</p></div>
+    <p>{mode==="teste"?
+      "A TF, os anexos ou a quantidade de fontes exigem leitura em blocos. A IA identifica citações verificáveis; os fatos determinísticos continuam disponíveis mesmo se a análise falhar.":
+      "O conteúdo ultrapassa o limite de uma chamada. A IA lê todas as partes em sequência e identifica evidências verificáveis; você confere os resultados antes de gerar. Se a NVIDIA não responder, nenhuma extração local será feita e apenas os blocos concluídos pela IA serão mantidos."}</p></div>
   </div>
   {plan&&<p className="qa-semantic-muted">{plan.chunks.length} parte(s) identificada(s).
    Os trechos originais são preservados; a síntese final pode omitir informações
@@ -175,11 +175,13 @@ export function SemanticPreparationPanel({semantic,authorized,disabled=false,onC
      <label className="qa-semantic-consent">
       <input type="checkbox" checked={semantic.approved} disabled={disabled||semantic.working||
        digest.coverage.selectedFacts===0||!semantic.conflictsReviewed} onChange={e=>semantic.setApproved(e.target.checked)}/>
-      Revisei a matriz de cobertura e autorizo gerar usando somente os trechos verificados.
+      {mode==="teste"?
+       "Revisei a matriz de cobertura e autorizo somar os trechos verificados ao dossiê.":
+       "Revisei a matriz de cobertura e autorizo gerar usando somente os trechos verificados."}
      </label>
      {onGenerate&&<button type="button" className="qa-semantic-generate"
       disabled={!canGenerate||!semantic.approved} onClick={onGenerate}>
-      Gerar post com os trechos verificados
+      {mode==="teste"?"Gerar cenários com os trechos verificados":"Gerar post com os trechos verificados"}
      </button>}
     </div>
    </div>}

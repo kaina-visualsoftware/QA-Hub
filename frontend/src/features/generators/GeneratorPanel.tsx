@@ -6,7 +6,7 @@ import type {AiWaitState} from "../../lib/ai-retry";
 import { Button } from "@heroui/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Clipboard, FileCheck2, Send, WandSparkles, RotateCcw, LoaderCircle, ShieldCheck, PenLine, CheckCircle2 } from "lucide-react";
-import {combinedInstructions,generatorPresets} from "./ai-presets";
+import {combinedInstructions,generatorPresets,postTonePresets} from "./ai-presets";
 import type { Task, Scenario } from "../../lib/contracts";
 import { supabase } from "../../lib/supabase";
 import {
@@ -36,6 +36,13 @@ import {listEvidenceFiles} from "../evidence/evidence-files";
 import {planScenarioSources} from "./case-source-plan";
 import type {CaseDocument,CasePlan} from "./case-source-plan";
 import {generateCasesBySource} from "./case-chunk-generation";
+import {buildTfDossier,renderDossier,factChipLabel} from "./tf-dossier";
+import type {TfDossier,SemanticDossierInput} from "./tf-dossier";
+import {buildTestSemanticText,needsTestSemanticExtraction,semanticDossierInput} from "./semantic-dossier";
+import {annotateGroundedCases,caseEvidenceIds,groundGeneratedCase} from "./case-grounding";
+import {buildCoveragePlan,buildTargetPlan} from "./coverage-plan";
+import type {CoveragePlan} from "./coverage-plan";
+import {CoveragePlanPanel} from "./CoveragePlanPanel";
 import type {CasePartsCheckpoint,CasePartProgress} from "./case-chunk-generation";
 import {ContextPreparationPanel} from "./ContextPreparationPanel";
 import {CaseSourceStatus} from "./CaseSourceStatus";
@@ -51,6 +58,8 @@ import type {PostSelection,ReviewOperation} from "./targeted-revision";
 import { GeneratorActivity, GeneratorSteps } from "./GeneratorJourney";
 import { renderPostFormat, validateBbcodePost } from "./post-format";
 import type {PostOutputFormat} from "./post-format";
+import {checkCaseLanguage,checkPostLanguage,languageSummary} from "./language-check";
+import type {LanguageCheck} from "./language-check";
 import type { ActivityPhase, JourneyStage } from "./GeneratorJourney";
 import type { GeneratorMode } from "./stream";
 
@@ -72,6 +81,21 @@ function messageOf(error: unknown) {
   return error instanceof Error ? error.message : "Falha ao executar a operação.";
 }
 
+function LanguageIssueList({result}:{result:LanguageCheck}) {
+  return <ul>{result.issues.map((issue,index)=>
+    <li key={issue.code+"-"+index}>{issue.message}</li>)}</ul>;
+}
+
+function CaseLanguageNotice({item}:{item:Pick<GeneratedCase,"titulo"|"passos"|"esperado">}) {
+  const result=useMemo(()=>checkCaseLanguage(item),
+    [item.titulo,item.passos,item.esperado]);
+  if(!result.issues.length)return null;
+  return <details className="qa-language-issues">
+    <summary>{result.issues.length} aviso(s) de linguagem</summary>
+    <LanguageIssueList result={result}/>
+  </details>;
+}
+
 function caseEvidenceRecords(records:Record<string,unknown>[]|undefined){
  return (records??[]).map((row,index)=>({
   id:typeof row.id==="string"?row.id:"unknown-"+index,
@@ -81,11 +105,14 @@ function caseEvidenceRecords(records:Record<string,unknown>[]|undefined){
   cenario_id:typeof row.cenario_id==="string"?row.cenario_id:null
  }));
 }
-function editableCopy(items: GeneratedCase[]) {
-  return items.map((item) => ({
+function editableCopy(items: GeneratedCase[],dossier?:TfDossier|null) {
+  const base = items.map((item) => ({
     ...item, selected: item.selected !== false,
     source_index: item.source_index || crypto.randomUUID()
   }));
+  // Fase 1 RAG: annotate the evidence contract on ingest. Problematic cases
+  // stay visible and become deselected; nothing is dropped silently.
+  return dossier?annotateGroundedCases(base,dossier):base;
 }
 
 export default function GeneratorPanel({ task, userId, scenarios, mode, onBusyChange }: Props) {
@@ -94,6 +121,7 @@ export default function GeneratorPanel({ task, userId, scenarios, mode, onBusyCh
   const [postFormat, setPostFormat] = useState<PostOutputFormat>("markdown");
   const [canonicalPost, setCanonicalPost] = useState("");
   const [preset, setPreset] = useState("essencial");
+  const [postTone, setPostTone] = useState("padrao");
   const [selected, setSelected] = useState<string[]>([]);
   const [consent, setConsent] = useState(false);
   const [partialConsent, setPartialConsent] = useState(false);
@@ -178,11 +206,11 @@ export default function GeneratorPanel({ task, userId, scenarios, mode, onBusyCh
         requirements:requirements.data,files:caseSources.data,
         documents:caseDocuments.data,evidence:caseEvidenceRecords(support.data?.evidence),
         evidenceFiles:caseEvidenceFiles.data,selectedRequirementIds:selected,
-        instructions:sanitizeAiContext(combinedInstructions(mode,preset,extra))}),error:""};
+        instructions:sanitizeAiContext(combinedInstructions(mode,preset,extra,postTone))}),error:""};
     }catch(err){return {plan:null,error:messageOf(err)};}
   },[mode,caseSources.data,caseDocuments.data,caseEvidenceFiles.data,support.data,
     requirements.data,task,scenarios,
-    selected,extra,preset]);
+    selected,extra,preset,postTone]);
   useEffect(() => {
     if (requirements.data) setSelected(requirements.data.map((item) => item.id));
   }, [requirements.data]);
@@ -192,7 +220,7 @@ export default function GeneratorPanel({ task, userId, scenarios, mode, onBusyCh
 
   useEffect(() => {
     setRaw(""); setInterruptedPreview(""); setContent(""); setCases([]); setGeneratedCount(0); setConsent(false);
-    setPreset("essencial");setExtra("");setPostFormat("markdown");setCanonicalPost("");
+    setPreset("essencial");setPostTone("padrao");setExtra("");setPostFormat("markdown");setCanonicalPost("");
     setMessage(""); setError(""); setDirtyOutput(false);
     setShowSetup(true); setCompleted(false);
     revisionController.current?.abort();setRevisionBusy(false);
@@ -213,7 +241,7 @@ export default function GeneratorPanel({ task, userId, scenarios, mode, onBusyCh
         support.data,{limit:250000});
       const approved = composeRequirementContext(
         requirements.data,mode==="teste"?[]:selected,
-        sanitizeAiContext(combinedInstructions(mode,preset,extra)),
+        sanitizeAiContext(combinedInstructions(mode,preset,extra,postTone)),
         { taskId: task.id, limit: 250000 }
       );
       const prepared=prepareGeneratorContext(taskContext.text,approved.text);
@@ -221,14 +249,81 @@ export default function GeneratorPanel({ task, userId, scenarios, mode, onBusyCh
     } catch (reason) {
       return { kind: "error", error: messageOf(reason) };
     }
-  }, [support.data, requirements.data, task, selected, extra, mode, preset]);
+  }, [support.data, requirements.data, task, selected, extra, mode, preset, postTone]);
   const generationError = assembly?.kind === "error" ? assembly.error : "";
   const context = assembly?.kind === "ready" ? assembly : null;
   const missingSources = context?.taskContext.failedSources ?? [];
   const needsCompactReview=Boolean(context&&(context.prepared.task.needsReview||
     context.prepared.requirements?.needsReview));
-  const semantic=useSemanticContext(context?.taskContext.text??"",
-    context?.approved.text??"",mode,needsCompactReview);
+  // Fase 3 — in test mode the semantic analysis reads the same scoped sources
+  // as the case plan (TF, attachments, requirements), never the legacy compact
+  // view. Existing cases and QA instructions are references/restrictions, not
+  // new factual targets.
+  const testSemanticText=useMemo(()=>mode==="teste"&&scenarioPlan.plan?
+    buildTestSemanticText(scenarioPlan.plan):null,[mode,scenarioPlan.plan]);
+  const testSemanticNeeded=Boolean(testSemanticText&&
+    needsTestSemanticExtraction(testSemanticText));
+  const semanticTask=mode==="teste"?testSemanticText?.task??"":
+    context?.taskContext.text??"";
+  const semanticRequirements=mode==="teste"?testSemanticText?.requirements??"":
+    context?.approved.text??"";
+  const semantic=useSemanticContext(semanticTask,semanticRequirements,mode,
+    mode==="teste"?testSemanticNeeded:needsCompactReview);
+  // Verified semantic facts only enter the dossier after the whole analysis,
+  // the conflict review and the analyst approval. A semantic failure leaves
+  // the deterministic dossier untouched; the warnings explain the gap.
+  const semanticInput=useMemo<SemanticDossierInput|null>(()=>{
+    if(mode!=="teste"||!scenarioPlan.plan||!testSemanticNeeded||!semantic.digest)
+      return null;
+    try{
+      const approved=Boolean(semantic.ready&&semantic.digest.selected.length);
+      return semanticDossierInput({plan:scenarioPlan.plan,
+        requirements:requirements.data??[],
+        facts:approved?semantic.digest.selected:[],
+        coverage:semantic.digest.coverage,
+        reviewNote:approved?semantic.digest.reviewNote:"",
+        pendingReview:!approved});
+    }catch{return null;}
+  },[mode,scenarioPlan.plan,requirements.data,testSemanticNeeded,
+    semantic.ready,semantic.digest]);
+  // Fase 1 RAG — dossiê factual derivado do mesmo plano de fontes usado na
+  // geração: mesmos IDs de fato, mesma proveniência, determinístico.
+  const dossier=useMemo<TfDossier|null>(()=>
+    mode==="teste"&&scenarioPlan.plan?
+      buildTfDossier({plan:scenarioPlan.plan,requirements:requirements.data??[],
+        semantic:semanticInput??undefined}):null,
+    [mode,scenarioPlan.plan,requirements.data,semanticInput]);
+  // Fase 2 RAG — cobertura derivada do mesmo dossiê. Quando há alvos
+  // pendentes, a geração usa grupos de alvos; sem dossiê ou sem alvo, cai
+  // explicitamente no chunking por fonte da Fase 1.
+  const coverage=useMemo<CoveragePlan|null>(()=>{
+    if(!dossier)return null;
+    try{return buildCoveragePlan({dossier,existing:scenarios});}
+    catch{return null;}
+  },[dossier,scenarios]);
+  const targetPlan=useMemo<CasePlan|null>(()=>{
+    if(!scenarioPlan.plan||!coverage||!dossier)return null;
+    try{
+      const pending=coverage.targets.some(target=>!target.alreadyCoveredBy);
+      return pending?buildTargetPlan(scenarioPlan.plan,coverage,dossier):null;
+    }catch{return null;}
+  },[scenarioPlan.plan,coverage,dossier]);
+  const activePlan=targetPlan??scenarioPlan.plan;
+  const activeUnit=activePlan?.parts.some(part=>part.targets?.length)?
+    "alvo(s)":"parte(s)";
+  // Every planned target already has a saved case: bulk generation would only
+  // create duplicates. Focused generation (CoverageReviewPanel) stays available.
+  const coverageComplete=Boolean(coverage&&coverage.targets.length&&
+    coverage.targets.every(target=>Boolean(target.alreadyCoveredBy)));
+  // Fase 3 — the panel is shown whenever test-mode sources require the
+  // semantic pass, even before consent, so the analyst can read the plan.
+  const showSemanticPanel=mode==="teste"?testSemanticNeeded:
+    mode==="post"&&needsCompactReview;
+  // The panel only renders its own consent once it has an analyzable plan.
+  // When the semantic plan fails, generation must still be possible with the
+  // deterministic facts and the regular consent checkbox.
+  const semanticPanelHasConsent=showSemanticPanel&&semantic.enabled&&
+    Boolean(semantic.plan);
   useEffect(() => {
     onBusyChange?.(generating || busySave || semantic.working || revisionBusy || auditBusy);
   }, [generating, busySave, semantic.working, revisionBusy, auditBusy, onBusyChange]);
@@ -241,13 +336,14 @@ export default function GeneratorPanel({ task, userId, scenarios, mode, onBusyCh
     !requirements.isLoading && !support.isLoading &&
     !requirements.isError && !support.isError && consent &&
     (mode==="teste"?
-      Boolean(scenarioPlan.plan)&&!caseSources.isLoading&&!caseDocuments.isLoading&&
+      Boolean(scenarioPlan.plan)&&!coverageComplete&&
+      !caseSources.isLoading&&!caseDocuments.isLoading&&
       !caseEvidenceFiles.isLoading&&!caseSources.isError&&!caseDocuments.isError&&
       !caseEvidenceFiles.isError&&
       (!scenarioPlan.plan?.warnings.length||partialConsent):
       (!missingSources.length||partialConsent)&&
-      (!needsCompactReview || (semantic.enabled?semantic.ready:compactApproved))&&
-      !semantic.working);
+      (!needsCompactReview || (semantic.enabled?semantic.ready:compactApproved)))&&
+    !semantic.working;
 
   const available = useMemo(() =>
     markScenarioDuplicates(cases, scenarios)
@@ -259,6 +355,21 @@ export default function GeneratorPanel({ task, userId, scenarios, mode, onBusyCh
   const allSelected = available.length > 0 && chosen.length === available.length;
   const postIssues = mode === "post" && content
     ? postFormat === "bbcode" ? validateBbcodePost(content) : validatePostStructure(content) : [];
+  const postLanguage = useMemo(() => mode === "post" && content
+    ? checkPostLanguage(content) : null, [mode, content]);
+  // Dense origin chips: one chip per distinct provenance of the cited facts.
+  const chipsFor=(item:GeneratedCase)=>{
+    if(!dossier)return [] as string[];
+    const labels:string[]=[];
+    const ids=caseEvidenceIds(item);
+    if(!ids.length)return ["Sem evidências citadas"];
+    for(const id of ids){
+      const fact=dossier.factsById.get(id);
+      const chipLabel=fact?factChipLabel(fact):id+" (fora do dossiê)";
+      if(!labels.includes(chipLabel))labels.push(chipLabel);
+    }
+    return labels;
+  };
 
   function choosePostFormat(next:PostOutputFormat) {
     if(next===postFormat)return;
@@ -274,7 +385,17 @@ export default function GeneratorPanel({ task, userId, scenarios, mode, onBusyCh
   function replaceCase(index: number, patch: Partial<GeneratedCase>) {
     if (Object.keys(patch).some(key => key !== "selected")) setDirtyOutput(true);
     setCompleted(false);
-    setCases(current => current.map((item, i) => i === index ? {...item,...patch} : item));
+    setCases(current => current.map((item, i) => {
+      if (i !== index) return item;
+      const next = {...item,...patch};
+      // Recheck an edited case against the dossier without touching selection:
+      // the badge clears when the QA fixes the case, but the pipeline never
+      // changes what the human chose.
+      if (dossier && ["titulo","passos","esperado","observacoes","evidencias"]
+        .some(key => key in patch))
+        next.grounding = groundGeneratedCase(next, dossier.facts).issues;
+      return next;
+    }));
   }
   function selectAllVisible(value: boolean) {
     setCompleted(false);
@@ -341,7 +462,13 @@ export default function GeneratorPanel({ task, userId, scenarios, mode, onBusyCh
         setContent(nextPost);setPostSelection(null);
       }else if(nextCase&&item.caseIndex!==undefined){
         const at=item.caseIndex;
-        setCases(list=>list.map((value,index)=>index===at?nextCase:value));
+        setCases(list=>list.map((value,index)=>{
+          if(index!==at)return value;
+          const grounded={...nextCase};
+          if(dossier)grounded.grounding=
+            groundGeneratedCase(grounded,dossier.facts).issues;
+          return grounded;
+        }));
       }
       setDirtyOutput(true);setCompleted(false);
       setRevisionHistory(current=>[...current.slice(-19),{
@@ -368,7 +495,7 @@ export default function GeneratorPanel({ task, userId, scenarios, mode, onBusyCh
   }
 
   async function generateAllSourceCases(){
-    const plan=scenarioPlan.plan;
+    const plan=activePlan;
     if(!canSend||!plan||!context)return;
     const prior=scenarioCheckpoint.current?.signature===plan.signature?
       scenarioCheckpoint.current:null;
@@ -401,17 +528,43 @@ export default function GeneratorPanel({ task, userId, scenarios, mode, onBusyCh
         files:updatedFiles.data??[],documents:updatedDocs.data??[],
         evidence:caseEvidenceRecords(updatedSupport.data?.evidence),evidenceFiles:updatedEvidenceFiles.data??[],
         selectedRequirementIds:[...selected,...newlyAdded],
-        instructions:sanitizeAiContext(combinedInstructions(mode,preset,extra))});
-      if(latest.signature!==plan.signature){
+        instructions:sanitizeAiContext(combinedInstructions(mode,preset,extra,postTone))});
+      if(latest.signature!==scenarioPlan.plan?.signature){
         setConsent(false);scenarioCheckpoint.current=null;setSourceProgress(null);
         throw Error("As fontes da TF foram atualizadas. Revise as partes e autorize o envio novamente.");
       }
-      if(!resume){scenarioCheckpoint.current=null;setRaw("");setContent("");
+      // Fase 2 RAG — rebuild coverage against the freshly read sources. The
+      // unit sent to the provider is a group of targets; without targets the
+      // source plan is used exactly as in Fase 1 (explicit fallback).
+      // Fase 3 — re-map the approved semantic quotes against the same fresh
+      // plan and requirement states, so an approval changed during the modal
+      // cannot leave a stale "a confirmar" flag in the dossier.
+      const approvedSemantic=Boolean(semantic.ready&&semantic.digest?.selected.length);
+      const freshSemantic=semanticInput&&semantic.digest?
+        semanticDossierInput({plan:latest,requirements:updatedRequirements.data??[],
+          facts:approvedSemantic?semantic.digest.selected:[],
+          coverage:semantic.digest.coverage,
+          reviewNote:approvedSemantic?semantic.digest.reviewNote:"",
+          pendingReview:!approvedSemantic}):undefined;
+      const freshDossier=buildTfDossier({plan:latest,
+        requirements:updatedRequirements.data??[],
+        semantic:freshSemantic});
+      const freshCoverage=buildCoveragePlan({dossier:freshDossier,existing:scenarios});
+      const freshTargetPlan=freshCoverage.targets.some(target=>!target.alreadyCoveredBy)?
+        buildTargetPlan(latest,freshCoverage,freshDossier):null;
+      const runPlan=freshTargetPlan??latest;
+      const runUnit=freshTargetPlan?"alvo(s)":"parte(s)";
+      // The checkpoint is only reusable when it matches the plan actually sent.
+      const runPrior=prior?.signature===runPlan.signature?prior:null;
+      const runResume=Boolean(runPrior&&
+        Object.keys(runPrior.complete).length<runPlan.parts.length);
+      if(!runResume){scenarioCheckpoint.current=null;setRaw("");setContent("");
         setTruncated(false);}
-      const response=await generateCasesBySource(latest,{
+      const response=await generateCasesBySource(runPlan,{
         // A completed checkpoint must never be reused by "Gerar novamente":
         // otherwise every part is considered done and no new AI call happens.
-        checkpoint:resume?prior:null,existing:scenarios.map(sc=>({
+        checkpoint:runResume?runPrior:null,dossier:freshDossier,
+        existing:scenarios.map(sc=>({
           source_index:sc.id,titulo:sc.titulo,passos:sc.passos,
           esperado:sc.esperado,observacoes:sc.observacoes,selected:false
         })),signal:abort.signal,
@@ -421,15 +574,15 @@ export default function GeneratorPanel({ task, userId, scenarios, mode, onBusyCh
         onPreview:text=>{setActivityPhase("receiving");setSourcePreview(text);}
       });
       setActivityPhase("organizing");
-      const nextCases=resume?
+      const nextCases=runResume?
         onlyNewResumedCases(response.cases,scenarios,previousCases):
         onlyNewScenarioCandidates(response.cases,scenarios);
-      if(!resume)setGenerationId(crypto.randomUUID());
+      if(!runResume)setGenerationId(crypto.randomUUID());
       // Never replace an edited draft with a partial generation.
       // Only a fully successful fresh run may replace the previous candidate list.
-      const replaceAll=response.allDone&&!resume;
-      setCases(old=>replaceAll?editableCopy(nextCases):
-        [...old,...editableCopy(nextCases)]);
+      const replaceAll=response.allDone&&!runResume;
+      setCases(old=>replaceAll?editableCopy(nextCases,freshDossier):
+        [...old,...editableCopy(nextCases,freshDossier)]);
       setGeneratedCount(replaceAll?response.cases.length:
         previousCases.length+nextCases.length);
       setContent(old=>replaceAll?response.text:
@@ -437,19 +590,35 @@ export default function GeneratorPanel({ task, userId, scenarios, mode, onBusyCh
       setRaw(response.text);
       setTruncated(!response.allDone);
       setDirtyOutput(!replaceAll&&dirtyOutput);
-      lastGenerationInput.current={
-        task:latest.overview,
-        requirements:latest.sources.map(src=>src.label).join(" · ").slice(0,6000)
-      };
+      // Fase 1/2 RAG — the revision/focused context must carry the factual
+      // dossier, the planned targets and the approved requirement texts.
+      // Every cut is announced instead of silently truncating the context.
+      const coverageDigest=freshTargetPlan?
+        freshTargetPlan.parts.map(part=>part.text).join("\n"):"";
+      const rawTaskContext=[latest.overview,coverageDigest?
+        "ALVOS DE COBERTURA DESTA GERAÇÃO:\n"+coverageDigest:"",
+        renderDossier(freshDossier,26000)].filter(Boolean).join("\n\n");
+      const taskContext=rawTaskContext.length>30000?
+        rawTaskContext.slice(0,29950)+"\n\n[contexto truncado em 30.000 caracteres]":
+        rawTaskContext;
+      const rawRequirements=(freshDossier.requirements??[])
+        .filter(req=>!req.estado||req.estado==="aprovado")
+        .map(req=>"["+(req.codigo||req.id)+"] "+req.titulo+"\n"+
+          req.descricao+"\nCritério de aceite: "+req.criterios_aceite)
+        .join("\n\n");
+      const requirementsContext=rawRequirements.length>20000?
+        rawRequirements.slice(0,19950)+"\n\n[requisitos truncados em 20.000 caracteres]":
+        rawRequirements;
+      lastGenerationInput.current={task:taskContext,requirements:requirementsContext};
       setShowSetup(!response.allDone);
       setMessage(response.allDone?
         response.cases.length+" cenário(s) distinto(s) preparados após verificar "+
-          response.complete+" parte(s). Revise os títulos, passos e resultados antes de salvar.":
-        response.complete+" de "+latest.parts.length+" parte(s) concluída(s), "+
+          response.complete+" "+runUnit+". Revise os títulos, passos e resultados antes de salvar.":
+        response.complete+" de "+runPlan.parts.length+" "+runUnit+" processado(s), "+
           response.failed+" com falha. Os cenários encontrados foram preservados. "+
-          "Retome apenas as partes pendentes.");
-      if(response.failed>0)setError(response.failed+" parte(s) não concluídas; "+
-        "abra a lista de partes para ver os erros e retome quando possível.");
+          "Retome apenas o que ficou pendente.");
+      if(response.failed>0)setError(response.failed+" "+runUnit+" não concluído(s); "+
+        "abra a lista para ver os erros e retome quando possível.");
     }catch(cause){
       setRaw(previousRaw);setTruncated(Boolean(scenarioCheckpoint.current));
       setShowSetup(true);
@@ -523,7 +692,7 @@ export default function GeneratorPanel({ task, userId, scenarios, mode, onBusyCh
           : onlyNewScenarioCandidates(candidates,scenarios);
         newCases = fresh.length;
         setGeneratedCount(previous=>resume?previous+candidates.length:candidates.length);
-        setCases(previous=>resume?[...previous,...editableCopy(fresh)]:editableCopy(fresh));
+        setCases(previous=>resume?[...previous,...editableCopy(fresh,dossier)]:editableCopy(fresh,dossier));
         setContent(previous=>resume?[previous,response.text].filter(Boolean).join("\n\n---\n\n"):response.text);
       }
       setShowSetup(false);
@@ -550,7 +719,7 @@ export default function GeneratorPanel({ task, userId, scenarios, mode, onBusyCh
       }
       if(unique.length){
         setCases(previous=>[...previous,...editableCopy(
-          onlyNewScenarioCandidates(salvage,[...scenarios,...previous]))
+          onlyNewScenarioCandidates(salvage,[...scenarios,...previous]),dossier)
           .map(item=>({...item,selected:false}))]);
         setGeneratedCount(previous=>previous+unique.length);
         setTruncated(true);
@@ -612,7 +781,7 @@ export default function GeneratorPanel({ task, userId, scenarios, mode, onBusyCh
       const discarded=candidates.filter(item=>!hasCompleteGeneratedCase(item)).length;
       const fresh=onlyNewScenarioCandidates(candidates,[...scenarios,...cases]);
       if(fresh.length){
-        setCases(prev=>[...prev,...editableCopy(fresh)]);
+        setCases(prev=>[...prev,...editableCopy(fresh,dossier)]);
         setContent(prev=>[prev,response.text].filter(Boolean).join("\n\n---\n\n"));
         setGeneratedCount(prev=>prev+candidates.length);
         setDirtyOutput(true);
@@ -634,7 +803,7 @@ export default function GeneratorPanel({ task, userId, scenarios, mode, onBusyCh
       if(cp)setInterruptedPreview([...cp.sections,cp.partial].filter(Boolean).join("\n\n"));
       if(fresh.length){
         setCases(previous=>[...previous,...editableCopy(
-          onlyNewScenarioCandidates(salvage,[...scenarios,...previous]))
+          onlyNewScenarioCandidates(salvage,[...scenarios,...previous]),dossier)
           .map(item=>({...item,selected:false}))]);
         setGeneratedCount(previous=>previous+fresh.length);
         setTruncated(true);
@@ -733,8 +902,8 @@ export default function GeneratorPanel({ task, userId, scenarios, mode, onBusyCh
   const hasOutput=Boolean(raw || content || cases.length ||
     (mode==="teste"&&(interruptedPreview||sourceProgress?.complete)));
   const hasRecoverableCases=mode==="teste"&&(
-   Boolean(scenarioPlan.plan&&scenarioCheckpoint.current&&
-     scenarioCheckpoint.current.signature===scenarioPlan.plan.signature&&
+   Boolean(activePlan&&scenarioCheckpoint.current&&
+     scenarioCheckpoint.current.signature===activePlan.signature&&
      sourceProgress&&sourceProgress.complete<sourceProgress.total)||
    Boolean(interruptedPreview&&batchCheckpoint.current&&
      unfinishedGeneratorStages(batchCheckpoint.current)>0));
@@ -817,6 +986,13 @@ export default function GeneratorPanel({ task, userId, scenarios, mode, onBusyCh
               <option key={option.id} value={option.id}>{option.label}</option>)}
           </select>
         </label>
+        {postMode&&<label className="field">Tom do post
+          <select value={postTone} disabled={generating||busySave}
+            onChange={event=>setPostTone(event.target.value)}>
+            {postTonePresets.map(option=>
+              <option key={option.id} value={option.id}>{option.label}</option>)}
+          </select>
+        </label>}
         <details className="qa-ai-extra-options">
           <summary>Personalizar dados e instruções <span>Opcional</span></summary>
           <div className="qa-ai-options-content">
@@ -826,9 +1002,14 @@ export default function GeneratorPanel({ task, userId, scenarios, mode, onBusyCh
               <span>Evidências: <strong>{context.taskContext.sourceCounts.evidence}</strong></span>
               <span>Eventos: <strong>{context.taskContext.sourceCounts.events}</strong></span>
               <span>Requisitos: <strong>{selected.length}</strong></span>
-              {!postMode&&scenarioPlan.plan&&<>
+              {!postMode&&activePlan&&<>
                 <span>Anexos: <strong>{caseSources.data?.length??0}</strong></span>
-                <span>Partes: <strong>{scenarioPlan.plan.parts.length}</strong></span>
+                <span>{activePlan.parts.some(part=>part.targets?.length)?"Grupos de alvos":"Partes"}:
+                  <strong> {activePlan.parts.length}</strong></span>
+                {coverage&&<span>Alvos: <strong>{coverage.targets.length}</strong></span>}
+                {coverage&&coverage.targets.some(target=>!target.alreadyCoveredBy)&&
+                  <span>Pendentes: <strong>{coverage.targets.filter(target=>
+                    !target.alreadyCoveredBy).length}</strong></span>}
               </>}
             </div>
             {requirements.data && requirements.data.length > 0 && <fieldset className="extracted-cases">
@@ -870,7 +1051,8 @@ export default function GeneratorPanel({ task, userId, scenarios, mode, onBusyCh
         <p>O formato selecionado será usado na prévia, ao copiar e ao salvar.
           Imagens permanecem como marcadores para você substituir.</p>
       </fieldset>}
-      {postMode&&needsCompactReview&&<SemanticPreparationPanel semantic={semantic} authorized={consent}
+      {showSemanticPanel&&<SemanticPreparationPanel semantic={semantic} authorized={consent}
+        mode={mode}
         onConflictDecision={saveConflictDecision}
         disabled={generating||busySave||auditBusy}
         onGenerate={()=>void generate()} canGenerate={canSend}>
@@ -895,8 +1077,8 @@ export default function GeneratorPanel({ task, userId, scenarios, mode, onBusyCh
           Estou ciente de que este contexto está incompleto e desejo continuar.
         </label>
       </div>}
-      {!postMode&&scenarioPlan.plan&&<CaseSourceStatus
-        plan={scenarioPlan.plan} progress={sourceProgress}
+      {!postMode&&activePlan&&<CaseSourceStatus
+        plan={activePlan} progress={sourceProgress}
         checkpoint={scenarioCheckpoint.current} processing={generating}/>}
       {!postMode&&scenarioPlan.plan&&scenarioPlan.plan.warnings.length>0&&
         <label className="qa-ai-consent-compact">
@@ -912,7 +1094,7 @@ export default function GeneratorPanel({ task, userId, scenarios, mode, onBusyCh
           semantic.digest.requirements:context.prepared.requirements?.text??""} /></label>
       </details>}
       <div className="qa-ai-submit-row">
-        {(!postMode||!needsCompactReview||!semantic.enabled)&&<label className="qa-ai-consent-compact">
+        {!semanticPanelHasConsent&&<label className="qa-ai-consent-compact">
           <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} />
           <span>Autorizo enviar os textos exibidos à NVIDIA.</span>
         </label>}
@@ -921,10 +1103,11 @@ export default function GeneratorPanel({ task, userId, scenarios, mode, onBusyCh
             {generating?<LoaderCircle size={17} className="qa-ai-spinner" aria-hidden="true"/>:
               raw||content||cases.length?<RotateCcw size={16}/>:<WandSparkles size={16}/>}
             {generating ? "Gerando…" :
-              mode==="teste"&&scenarioPlan.plan&&scenarioCheckpoint.current&&
-                scenarioCheckpoint.current.signature===scenarioPlan.plan.signature&&
+              coverageComplete ? "Cobertura já completa" :
+              mode==="teste"&&activePlan&&scenarioCheckpoint.current&&
+                scenarioCheckpoint.current.signature===activePlan.signature&&
                 sourceProgress&&sourceProgress.complete<sourceProgress.total?
-                  "Retomar "+(sourceProgress.total-sourceProgress.complete)+" parte(s)":
+                  "Retomar "+(sourceProgress.total-sourceProgress.complete)+" "+activeUnit:
               batchCheckpoint.current&&unfinishedGeneratorStages(batchCheckpoint.current)>0
                ? "Retomar "+unfinishedGeneratorStages(batchCheckpoint.current)+" etapa(s)"
                : raw||content||cases.length?"Gerar novamente":
@@ -935,6 +1118,11 @@ export default function GeneratorPanel({ task, userId, scenarios, mode, onBusyCh
           </Button>}
         </div>
       </div>
+      {coverageComplete&&<p className="qa-ai-coverage-complete">
+        Todos os alvos planejados já têm caso salvo; a geração em lote fica
+        bloqueada para não criar duplicatas. Use a revisão de cobertura para
+        gerar uma lacuna específica ou ajuste os requisitos para ampliar o plano.
+      </p>}
       <p className="qa-ai-privacy-note">
         <ShieldCheck size={15} aria-hidden="true"/>
         Revise os dados antes do envio: a ocultação automática de informações sensíveis pode falhar.
@@ -956,8 +1144,8 @@ export default function GeneratorPanel({ task, userId, scenarios, mode, onBusyCh
       phase={generatorWait?"cooldown":activityPhase} raw={raw} postMode={postMode}
       onCancel={()=>controller.current?.abort()}
     />}
-    {generating&&!postMode&&scenarioPlan.plan&&<>
-      <CaseSourceStatus plan={scenarioPlan.plan} progress={sourceProgress}
+    {generating&&!postMode&&activePlan&&<>
+      <CaseSourceStatus plan={activePlan} progress={sourceProgress}
         checkpoint={scenarioCheckpoint.current} processing/>
       <section className="qa-case-live-output" aria-label="Resposta recebida da NVIDIA">
         <div className="qa-case-live-output-status" role="status" aria-live="polite">
@@ -986,10 +1174,10 @@ export default function GeneratorPanel({ task, userId, scenarios, mode, onBusyCh
         </span>}
       </div>
       {truncated && <p className="notice error mt-3">Resposta parcial: verifique os itens incompletos antes de usar.</p>}
-      {mode==="teste"&&scenarioPlan.plan&&sourceProgress&&
+      {mode==="teste"&&activePlan&&sourceProgress&&
         <details className="qa-case-review-sources">
-          <summary>Partes analisadas ({sourceProgress.complete}/{sourceProgress.total})</summary>
-          <CaseSourceStatus plan={scenarioPlan.plan} progress={sourceProgress}
+          <summary>{activeUnit==="alvo(s)"?"Alvos":"Partes"} analisados ({sourceProgress.complete}/{sourceProgress.total})</summary>
+          <CaseSourceStatus plan={activePlan} progress={sourceProgress}
             checkpoint={scenarioCheckpoint.current}/>
         </details>}
       {mode==="teste"&&interruptedPreview&&<details className="generator-context mt-3">
@@ -1036,6 +1224,20 @@ export default function GeneratorPanel({ task, userId, scenarios, mode, onBusyCh
           <CheckCircle2 size={16} aria-hidden="true"/>
           Estrutura pronta para revisão final.
         </p>}
+        {postLanguage&&content&&<section className="qa-language-check"
+          aria-label="Revisão de linguagem do post">
+          <div className="qa-language-check-head">
+            <strong>Linguagem humanizada</strong>
+            <span className={postLanguage.ok?"":"is-warning"}>
+              {postLanguage.ok?"Dentro do limite":postLanguage.issues.length+" aviso(s)"}
+            </span>
+          </div>
+          <p>{languageSummary(postLanguage)}</p>
+          {postLanguage.issues.length>0&&<details>
+            <summary>Ver avisos acionáveis</summary>
+            <LanguageIssueList result={postLanguage}/>
+          </details>}
+        </section>}
         <div className="qa-post-output-actions">
           <Button type="button" variant="secondary" onPress={() => void navigator.clipboard.writeText(content || raw)}
             isDisabled={!content}><Clipboard size={16} /> Copiar</Button>
@@ -1046,6 +1248,8 @@ export default function GeneratorPanel({ task, userId, scenarios, mode, onBusyCh
           </Button>
         </div>
       </div> : <div className="qa-ai-review mt-4" aria-label="Revisão dos casos gerados">
+        {coverage&&coverage.targets.length>0&&<CoveragePlanPanel
+          coverage={coverage} cases={cases}/>}
         {context&&formOwn&&<CoverageReviewPanel
           taskId={task.id} userId={userId} approved={requirements.data??[]}
           cases={scenarios} changedCodes={changedCodes}
@@ -1097,6 +1301,21 @@ export default function GeneratorPanel({ task, userId, scenarios, mode, onBusyCh
                   </span>
                 </label>
               </div>
+              {(chipsFor(item).length>0||Boolean(item.grounding?.length))&&
+                <div className="qa-case-evidence">
+                  {chipsFor(item).length>0&&<ul className="qa-evidence-chips"
+                    aria-label="Origem das evidências do caso">
+                    {chipsFor(item).map(chip=><li key={chip}
+                      className="qa-evidence-chip">{chip}</li>)}
+                  </ul>}
+                  {Boolean(item.grounding?.length)&&<p className="qa-grounding-issues"
+                    role="status">
+                    <strong>Sem lastro completo:</strong>{" "}
+                    {item.grounding!.map(issue=>issue.detail).join(" ")}
+                    {item.selected===false&&" Caso desmarcado até a correção."}
+                  </p>}
+                </div>}
+              <CaseLanguageNotice item={item}/>
               <div className="qa-ai-case-actions">
                 <button type="button" className="qa-revision-case-btn"
                   disabled={revisionBusy||busySave||auditBusy||generating||!revisionConsent||!!revisionProposal}

@@ -143,6 +143,13 @@
 .qa-release-item-edit input{flex:1 1 180px;min-width:0;height:38px;border:1px solid #a5c1c8;
  border-radius:8px;padding:7px 9px}
 .qa-release-item-edit button{flex:none}
+.qa-release-item-edit .field{flex:1 1 150px;min-width:0;font-size:.8rem}
+.qa-release-item-edit .field input{width:100%}
+.qa-release-manager-panel form.qa-release-add-compat{
+ grid-template-columns:minmax(0,1fr) minmax(150px,190px) auto}
+@media(max-width:760px){
+ .qa-release-manager-panel form.qa-release-add-compat{grid-template-columns:minmax(0,1fr)}
+}
 @media(max-width:420px){
  .qa-release-manage-items li{align-items:flex-start;flex-direction:column}
  .qa-release-manage-item-actions{align-self:flex-end}

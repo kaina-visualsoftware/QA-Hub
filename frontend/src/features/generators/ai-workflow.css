@@ -18,10 +18,6 @@
 .qa-case-composer .qa-ai-generator-intro p{
   margin-top:3px;max-width:68ch;color:#54727b;font-size:.81rem;line-height:1.55;
 }
-.qa-generation-steps{max-width:100%;margin-bottom:14px}
-.qa-generation-steps li{min-width:0;overflow-wrap:anywhere}
-.qa-generation-steps li.is-current{box-shadow:inset 0 0 0 1px #8bc2bf}
-.qa-generation-steps li span svg{display:block}
 .qa-case-composer .qa-generator-workspace{
   display:grid;grid-template-columns:minmax(0,1fr);
   min-width:0;gap:14px;
@@ -194,12 +190,6 @@
   .qa-case-composer .qa-ai-generator-intro p{font-size:.77rem}
   .qa-case-composer .qa-generator-configuration,
   .qa-case-composer .qa-generator-result{padding:14px}
-  .qa-generation-steps{gap:5px;margin-bottom:12px}
-  .qa-generation-steps li{
-    display:grid;justify-items:center;gap:5px;text-align:center;
-    font-size:.7rem;line-height:1.3;padding:8px 4px;min-height:65px;
-  }
-  .qa-generation-steps li span{width:22px;height:22px;flex-basis:22px}
   .qa-generation-activity{padding:14px;gap:14px}
   .qa-generation-activity-head{gap:10px}
   .qa-generation-activity-icon{width:40px;height:40px;flex-basis:40px}
@@ -211,7 +201,6 @@
   .qa-generator-setup-toggle button{width:100%;min-height:44px}
 }
 @media(max-width:360px){
-  .qa-generation-steps li{font-size:.65rem}
   .qa-generation-events{
     grid-template-columns:minmax(0,1fr);gap:0;
     border:1px solid #dce8e8;border-radius:10px;overflow:hidden;
@@ -312,3 +301,79 @@
  border-radius:6px;overflow:hidden}
 .qa-generation-batch-status small{color:#536f79;font-size:.73rem}
 @media(max-width:640px){.qa-generation-batch-status{padding:10px}}
+
+/* Fase 1 RAG — origin chips and evidence-grounding notice on generated cases */
+.qa-case-evidence{display:grid;gap:6px;padding:0 13px 10px;min-width:0}
+.qa-evidence-chips{display:flex;flex-wrap:wrap;gap:5px;list-style:none;margin:0;padding:0}
+.qa-evidence-chip{font-size:.7rem;line-height:1.4;padding:2px 7px;border-radius:999px;
+  background:#eef5f5;color:#2c5a60;border:1px solid #d3e5e6;
+  max-width:100%;overflow-wrap:anywhere}
+.qa-grounding-issues{margin:0;font-size:.73rem;line-height:1.5;color:#8a4b32;
+  background:#fdf6f3;border:1px solid #f0d3c6;border-radius:8px;padding:6px 8px}
+.qa-grounding-issues strong{color:#7a3f2a}
+
+/* Fase 4 RAG — linter de linguagem humanizada: aviso acionável, nunca bloqueio */
+.qa-language-check{display:grid;gap:6px;padding:12px 14px;border:1px solid #d4e5e1;
+  border-radius:11px;background:#f7fbfa;min-width:0}
+.qa-language-check-head{display:flex;align-items:center;justify-content:space-between;
+  gap:10px;flex-wrap:wrap}
+.qa-language-check-head strong{font-size:.84rem;color:#204a54}
+.qa-language-check-head span{font-size:.72rem;font-weight:700;border-radius:999px;
+  padding:2px 8px;background:#eaf5f3;color:#2c6b63;border:1px solid #cfe5e1}
+.qa-language-check-head span.is-warning{background:#fdf6f3;color:#8a4b32;
+  border-color:#f0d3c6}
+.qa-language-check>p{margin:0;font-size:.76rem;line-height:1.5;color:#4d6b74}
+.qa-language-check details,.qa-language-issues{font-size:.76rem;color:#4d6b74}
+.qa-language-check summary,.qa-language-issues summary{cursor:pointer;font-weight:700;
+  color:#2c5a60}
+.qa-language-check ul,.qa-language-issues ul{margin:7px 0 0;padding-left:19px;
+  display:grid;gap:4px}
+.qa-language-issues{margin:0 13px 10px;color:#8a4b32;background:#fdf6f3;
+  border:1px solid #f0d3c6;border-radius:8px;padding:6px 8px}
+.qa-language-issues summary{color:#7a3f2a}
+
+/* Fase 2 RAG — planned coverage panel: targets, existing/new coverage, gaps */
+.qa-coverage-plan{margin:0 0 14px;padding:12px 14px;border:1px solid #d4e5e1;
+  border-radius:12px;background:#f7fbfa;min-width:0}
+.qa-coverage-head{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.qa-coverage-head>div{min-width:0;flex:1}
+.qa-coverage-head strong{display:block;font-size:.86rem;color:#204a54}
+.qa-coverage-head small{color:#54727b;font-size:.74rem}
+.qa-coverage-head>b{font-size:.78rem;color:#2c5a60;background:#eef5f5;
+  border:1px solid #d3e5e6;border-radius:999px;padding:3px 9px}
+.qa-coverage-metrics{display:flex;flex-wrap:wrap;gap:8px 14px;margin-top:9px;
+  font-size:.74rem;color:#41626a}
+.qa-coverage-metrics span{display:inline-flex;align-items:center;gap:4px}
+.qa-coverage-metrics .is-pending{color:#8a5a2b}
+.qa-coverage-metrics .is-duplicate{color:#8a4b32}
+.qa-coverage-details{margin-top:9px}
+.qa-coverage-details summary{cursor:pointer;font-size:.76rem;color:#2c5a60;font-weight:650}
+.qa-coverage-targets{list-style:none;margin:9px 0 0;padding:0;display:grid;gap:7px}
+.qa-coverage-target{border:1px solid #dce7e9;border-radius:9px;background:#fff;
+  padding:8px 10px;min-width:0}
+.qa-coverage-target.is-existing{border-color:#bfdfd4;background:#f4faf7}
+.qa-coverage-target.is-fresh{border-color:#c9e0e2;background:#f4f9fa}
+.qa-coverage-target.is-pending{border-color:#efd9bd;background:#fffaf3}
+.qa-coverage-target-head{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.qa-coverage-type{font-size:.68rem;text-transform:uppercase;letter-spacing:.04em;color:#54727b}
+.qa-coverage-badge{margin-left:auto;font-size:.68rem;border-radius:999px;
+  padding:2px 7px;border:1px solid #d3e5e6;color:#2c5a60;background:#eef5f5}
+.qa-coverage-badge.is-existing{border-color:#bfdfd4;background:#eaf6f0;color:#236951}
+.qa-coverage-badge.is-fresh{border-color:#c9e0e2;background:#eaf3f5;color:#2c5a60}
+.qa-coverage-badge.is-pending{border-color:#efd9bd;background:#fdf3e5;color:#8a5a2b}
+.qa-coverage-target p{margin:4px 0;font-size:.78rem;line-height:1.45;
+  color:#2a4a52;overflow-wrap:anywhere}
+.qa-coverage-target small{display:block;font-size:.7rem;line-height:1.4;
+  color:#5d777e;overflow-wrap:anywhere}
+.qa-coverage-existing{color:#236951!important}
+.qa-coverage-fresh{color:#2c5a60!important}
+.qa-coverage-gaps{margin-top:10px;border-top:1px dashed #d4e5e1;padding-top:9px}
+.qa-coverage-gaps strong{font-size:.76rem;color:#7a3f2a}
+.qa-coverage-gaps ul{margin:5px 0 0;padding-left:16px;font-size:.72rem;
+  line-height:1.45;color:#6b4a3a}
+.qa-coverage-gaps li span{font-weight:650}
+.qa-coverage-warnings{margin-top:8px;font-size:.72rem;color:#5d777e}
+.qa-coverage-note{margin:8px 0 0;font-size:.7rem;color:#54727b}
+.qa-ai-coverage-complete{margin:8px 0 0;font-size:.76rem;line-height:1.5;
+  color:#8a5a2b;background:#fdf6ee;border:1px solid #efd9bd;border-radius:8px;
+  padding:7px 10px}

@@ -1,9 +1,10 @@
--- Catálogo de nomes para organizar releases. Nenhum texto de TF é armazenado.
--- Instalação via migração no projeto Supabase SIA.
+-- Catálogo de nomes e compatibilidades para organizar releases.
+-- Nenhum texto de TF é armazenado. Instalação via migração no projeto Supabase SIA.
 create table if not exists public.qa_release_listas (
  id uuid primary key default gen_random_uuid(),
  owner_id uuid not null references auth.users(id) on delete cascade,
  nome text not null check (char_length(btrim(nome)) between 2 and 90),
+ tipo text not null default 'nomes' check (tipo in ('nomes','compatibilidade')),
  escopo text not null check (escopo in ('pessoal','equipe','global')),
  equipe_id uuid references public.qa_equipes(id) on delete cascade,
  created_at timestamptz not null default now(),
@@ -13,9 +14,16 @@ create table if not exists public.qa_release_listas (
   or (escopo <> 'equipe' and equipe_id is null)
  )
 );
+-- Instalações existentes continuam com as listas atuais no tipo "nomes".
+alter table public.qa_release_listas
+ add column if not exists tipo text not null default 'nomes';
+alter table public.qa_release_listas drop constraint if exists qa_release_listas_tipo_check;
+alter table public.qa_release_listas
+ add constraint qa_release_listas_tipo_check check (tipo in ('nomes','compatibilidade'));
 create index if not exists qa_release_listas_owner_idx on public.qa_release_listas(owner_id);
 create index if not exists qa_release_listas_equipe_idx on public.qa_release_listas(equipe_id) where equipe_id is not null;
 create index if not exists qa_release_listas_escopo_idx on public.qa_release_listas(escopo);
+create index if not exists qa_release_listas_tipo_idx on public.qa_release_listas(tipo);
 create table if not exists public.qa_release_lista_itens (
  id uuid primary key default gen_random_uuid(),
  lista_id uuid not null references public.qa_release_listas(id) on delete cascade,
@@ -33,9 +41,10 @@ create or replace function public.qa_release_lista_guard()
 returns trigger language plpgsql security invoker set search_path='' as $$
 begin
  if new.owner_id is distinct from old.owner_id
+  or new.tipo is distinct from old.tipo
   or new.escopo is distinct from old.escopo
   or new.equipe_id is distinct from old.equipe_id then
-   raise exception 'Não é permitido transferir listas ou alterar o escopo. Crie uma nova lista.'
+   raise exception 'Não é permitido transferir listas ou alterar o escopo e o tipo. Crie uma nova lista.'
     using errcode='23514';
  end if;
  return new;

@@ -11,60 +11,171 @@ export const scenarioIdentity = item => [item.titulo,item.passos,item.esperado].
 // Compare actions, conditions and expected outcome, not only exact strings.
 const STOPWORDS=new Set(['a','as','o','os','de','do','da','dos','das','um','uma','uns','umas',
  'para','no','na','nos','nas','com','e','ou','que','se','ao','aos','em','por','pelo','pela',
- 'quando','entao','que','foi','ser','sao','esta','este','essa','esse','isso',' pelo','pela',
- 'apenas','somente','deve','devem','pode','podem','seu','sua','seus','suas','nao','já','ja']);
+ 'quando','entao','foi','ser','sao','esta','este','essa','esse','isso','apenas','somente',
+ 'deve','devem','pode','podem','seu','sua','seus','suas','nao','já','ja','passo','etapa','step',
+ 'caso','cenario','sistema','usuario','tela']);
 const SYNONYMS={
  abrir:'acessar',acessar:'acessar',entrar:'acessar',
  remover:'remover',excluir:'remover',apagar:'remover',deletar:'remover',
+ removido:'remover',excluido:'remover',deletado:'remover',deixa:'remover',deixar:'remover',
  conferir:'verificar',checar:'verificar',validar:'verificar',conferida:'verificar',
- exibir:'mostrar',apresentar:'mostrar',listar:'mostrar',
- calcular:'calcular',recalcular:'calcular',atualizado:'calcular',atualizada:'calcular',
- atualizar:'calcular',recalculado:'calcular',recalculada:'calcular',
+ exibir:'mostrar',apresentar:'mostrar',apresenta:'mostrar',apresentada:'mostrar',
+ exibe:'mostrar',exibida:'mostrar',listar:'mostrar',aparecer:'mostrar',
+ calcular:'recalcular',recalcular:'recalcular',calculado:'recalcular',recalculado:'recalcular',
+ atualizado:'recalcular',atualizada:'recalcular',atualizar:'recalcular',
  salvar:'salvar',gravar:'salvar',consultar:'buscar',pesquisar:'buscar',
- selecionar:'escolher',alterar:'editar',modificar:'editar',confirmar:'confirmar',
- solicitar:'solicitar',gerar:'gerar',impedir:'bloquear',bloquear:'bloquear'
+ selecionar:'escolher',alterar:'editar',modificar:'editar',
+ solicitar:'solicitar',gerar:'gerar',impedir:'bloquear',impedido:'bloquear',
+ bloqueia:'bloquear',bloqueado:'bloquear',bloquear:'bloquear',
+ inserir:'adicionar',incluir:'adicionar',incluido:'adicionar',adicionar:'adicionar',
+ cadastrar:'adicionar',cadastrado:'adicionar',cadastro:'adicionar',
+ preencher:'preencher',informar:'preencher',digitar:'preencher',
+ clicar:'clicar',acionar:'clicar',pressionar:'clicar',
+ confirmar:'confirmar',confirmacao:'confirmar',confirmado:'confirmar',
+ aviso:'mensagem',notificacao:'mensagem',alerta:'mensagem',item:'registro',
+ dado:'registro',informacao:'registro'
 };
-function testTokens(value){
+// Only limits, percentages and money distinguish two otherwise equivalent
+// cases. Identifiers, versions, order numbers and step numbering are data,
+// not different business rules, so they must not keep a duplicate alive.
+const LIMIT_CONTEXT=/(?:limite|maxim[oa]|minim[oa]|acima|abaixo|ate|maior|menor|entre|mais de|menos de|superior|inferior|faixa|quantidade|qtd|percentual|taxa|desconto|juros|prazo|dias?|horas?|meses?|anos?|peso|altura|largura|valor)/;
+const NEGATIVE_OUTCOME=/(erro|falh|bloque|imped|negad|recus|rejeit|proibid|desabilit|inativ|ocult|invali|incorret|impossibilit)/;
+const POSITIVE_OUTCOME=/(sucesso|confirm|cadastr|inclu|salv|grav|exib|mostr|apresent|permit|aceit|calcul|atualiz|recalcul|remov|exclu|delet|constar|habilit|autoriz|aprov|visive|ativo)/;
+// Same action on a different module/entity is a different test: "excluir
+// pedido" and "excluir cliente" must never collapse into one case.
+const ENTITY_GROUPS=[
+ ['pedido','solicitacao','ordem'],
+ ['cliente','usuario','conta','pessoa','colaborador','funcionario'],
+ ['empresa','fornecedor','filial','loja','unidade'],
+ ['produto','mercadoria','sku','estoque'],
+ ['nota','fatura','boleto','documento','contrato'],
+ ['pagamento','transacao','lancamento','financeiro'],
+ ['relatorio','arquivo','exportacao','importacao'],
+ ['email','outlook'],
+ ['sms','whatsapp'],
+ ['desconto','acrescimo','juros','imposto','frete','preco','valor']
+];
+function caseText(value){
  return String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'')
-  .toLocaleLowerCase('pt-BR').replace(/[^a-z0-9%.,-]+/g,' ').split(/\s+/)
-  .map(token=>token.replace(/^[.,-]+|[.,-]+$/g,'').trim())
+  .toLocaleLowerCase('pt-BR')
+  .replace(/^\s*(?:passo|etapa|step)\s*\d{1,3}\s*[.):\-–—]?\s+/gm,'')
+  .replace(/^\s*\d{1,3}\s*[.):\-–—]\s+/gm,'')
+  .replace(/^\s*cenario\s*\d+\s*[-–—:.]?\s*/g,'')
+  .replace(/\s+/g,' ').trim();
+}
+function singularToken(token){
+ return token.length>3&&token.endsWith('s')&&!token.endsWith('ss')
+  ?token.slice(0,-1):token;
+}
+function testTokens(value){
+ return caseText(value).replace(/[^a-z0-9%.,-]+/g,' ').split(/\s+/)
+  .map(token=>token.replace(/^[.,-]+|[.,-]+$/g,'').replace(/-/g,'').trim())
   .filter(token=>token.length>1&&!STOPWORDS.has(token))
-  .map(token=>SYNONYMS[token]??token);
+  .map(token=>SYNONYMS[token]??singularToken(token));
 }
 function testNumbers(value){
- // Step numbering is presentation, not a business value or limit.
- const withoutSteps=String(value??'').replace(/^\s*\d{1,3}[.)]\s*/gm,'');
- return (withoutSteps.match(/\d+(?:[.,]\d+)?%?/g)??[]).sort().join('\u241f');
+ // Step numbering and identifier-like values are not business limits.
+ const text=caseText(value);
+ const found=[];
+ const re=/\d+(?:[.,]\d+)?/g;
+ let match;
+ while((match=re.exec(text))){
+  const before=text.slice(Math.max(0,match.index-30),match.index);
+  const after=text.slice(re.lastIndex,re.lastIndex+10);
+  if(/^\s*%/.test(after)||/r\$\s*$/.test(before)||
+   LIMIT_CONTEXT.test(before)||LIMIT_CONTEXT.test(after))
+   found.push(match[0].replace(',','.'));
+ }
+ return [...new Set(found)].sort().join('\u241f');
 }
-function tokenSimilarity(left,right){
- const a=new Set(left),b=new Set(right);
- if(!a.size||!b.size)return 0;
- let shared=0;
- for(const token of a)if(b.has(token))shared++;
- return shared/(a.size+b.size-shared);
+function titleNumbers(value){
+ // Order matters: "Bloco 1 caso 2" and "Bloco 2 caso 1" are different rules.
+ return (caseText(value).match(/\d+(?:[.,]\d+)?/g)??[]).join('\u241f');
+}
+function gramsOf(tokens){
+ const text=' '+tokens.join(' ')+' ';
+ const set=new Set();
+ for(let index=0;index<text.length-2;index++)set.add(text.slice(index,index+3));
+ return set;
+}
+function textProfile(value){
+ const tokens=testTokens(value);
+ return {tokens,grams:gramsOf(tokens)};
+}
+function outcomePolarity(value){
+ const tokens=testTokens(value).join(' ');
+ if(NEGATIVE_OUTCOME.test(tokens))return -1;
+ if(POSITIVE_OUTCOME.test(tokens))return 1;
+ return 0;
+}
+function entityGroups(value){
+ const tokens=new Set(testTokens(value));
+ const groups=new Set();
+ ENTITY_GROUPS.forEach((group,index)=>{
+  if(group.some(word=>tokens.has(word)))groups.add(index);
+ });
+ return groups;
+}
+function caseProfile(item){
+ return {
+  identity:scenarioIdentity(item),
+  titled:Boolean(String(item?.titulo??'').trim()),
+  title:textProfile(item?.titulo),
+  steps:textProfile(item?.passos),
+  expected:textProfile(item?.esperado),
+  numbers:testNumbers(String(item?.passos??'')+' '+String(item?.esperado??'')),
+  titleNumbers:titleNumbers(item?.titulo),
+  polarity:outcomePolarity(item?.esperado),
+  entities:entityGroups(item?.titulo)
+ };
+}
+function profileSimilarity(left,right){
+ const intersection=(a,b)=>{let shared=0;for(const value of a)if(b.has(value))shared++;return shared;};
+ const leftTokens=new Set(left.tokens),rightTokens=new Set(right.tokens);
+ const sharedTokens=leftTokens.size&&rightTokens.size
+  ?intersection(leftTokens,rightTokens):0;
+ const tokens=sharedTokens
+  ?sharedTokens/(leftTokens.size+rightTokens.size-sharedTokens):0;
+ const sharedGrams=left.grams.size&&right.grams.size
+  ?intersection(left.grams,right.grams):0;
+ const grams=sharedGrams?2*sharedGrams/(left.grams.size+right.grams.size):0;
+ return Math.max(tokens,grams);
+}
+function profilesDifferByEntity(left,right){
+ if(!left.entities.size||!right.entities.size)return false;
+ for(const group of left.entities)if(right.entities.has(group))return false;
+ return true;
+}
+function sameProfile(left,right){
+ if(!left||!right||!left.titled||!right.titled)return false;
+ if(left.identity===right.identity)return true;
+ // "Regra 1" and "Regra 2" are different rules even when the steps are the
+ // same template: a number in the title is part of the case identity.
+ if(left.titleNumbers!==right.titleNumbers)return false;
+ if(profilesDifferByEntity(left,right))return false;
+ if(left.numbers!==right.numbers)return false;
+ // Success versus blocked/error is a different verification even when the
+ // steps are identical; the tester must run both.
+ if(left.polarity&&right.polarity&&left.polarity!==right.polarity)return false;
+ const title=profileSimilarity(left.title,right.title);
+ const steps=profileSimilarity(left.steps,right.steps);
+ const expected=profileSimilarity(left.expected,right.expected);
+ const average=(title+steps+expected)/3;
+ if(title>=0.92&&((steps>=0.5&&expected>=0.2)||expected>=0.7))return true;
+ if(steps>=0.9&&expected>=0.7)return true;
+ if(steps>=0.8&&title>=0.6&&expected>=0.2)return true;
+ if(steps>=0.78&&expected>=0.5&&title>=0.45)return true;
+ if(steps>=0.65&&expected>=0.55&&title>=0.35)return true;
+ if(title>=0.8&&expected>=0.65&&steps>=0.4)return true;
+ if(average>=0.52&&steps>=0.55&&expected>=0.4&&title>=0.4)return true;
+ return false;
 }
 /** True when two suggestions describe the same verification, even if the
- * steps, title or expected result were reworded. Distinct numbers/limits are
- * always preserved as independent cases. */
+ * steps, title or expected result were reworded. Distinct limits, entities
+ * and opposite outcomes are always preserved as independent cases. */
 export function isSameTestCase(left,right){
  if(!left||!right)return false;
- if(!String(left.titulo??'').trim()||!String(right.titulo??'').trim())return false;
- if(scenarioIdentity(left)===scenarioIdentity(right))return true;
- const numbersLeft=testNumbers(String(left.passos??'')+' '+String(left.esperado??''));
- const numbersRight=testNumbers(String(right.passos??'')+' '+String(right.esperado??''));
- if(numbersLeft!==numbersRight)return false;
- const title=tokenSimilarity(testTokens(left.titulo),testTokens(right.titulo));
- const steps=tokenSimilarity(testTokens(left.passos),testTokens(right.passos));
- const expected=tokenSimilarity(testTokens(left.esperado),testTokens(right.esperado));
- // A materially different outcome is a different test, even with the same
- // title and steps (e.g. success versus blocked, or distinct limits).
- if(expected<0.5)return false;
- // A repeated title alone is not enough: the same title may cover genuinely
- // different limits, preconditions or outcomes that the tester must check.
- if(title>=0.92&&(steps>=0.35||expected>=0.75))return true;
- if(!steps||!expected)return false;
- if(steps>=0.8&&expected>=0.6)return true;
- return steps>=0.65&&expected>=0.75&&title>=0.25;
+ return sameProfile(caseProfile(left),caseProfile(right));
 }
 
 export function taskToGeneratorText(task) {
@@ -85,21 +196,21 @@ export function taskToGeneratorText(task) {
  */
 export function formatNumberedCaseSteps(value) {
   return String(value??'').replace(/\r\n?/g,'\n').split('\n').map(line=>{
-    const markers=[...line.matchAll(/(^|[ \t]+)(\d{1,3})[.)][ \t]+(?=\S)/g)];
+    const markers=[...line.matchAll(/(?:^|(?<=[ \t]))(\d{1,3})[.)][ \t]+(?=\S)/g)];
     if(markers.length<2)return line;
     const prefix=line.slice(0,markers[0].index).trim();
     if(prefix&&!/^passos(?:\s+de\s+teste)?\s*:\s*$/i.test(prefix))return line;
-    let previous=Number(markers[0][2]);
+    let previous=Number(markers[0][1]);
     const separators=[];
     for(const marker of markers.slice(1)){
-      const number=Number(marker[2]);
+      const number=Number(marker[1]);
       if(number!==previous+1)continue;
       separators.push(marker.index);
       previous=number;
     }
     let formatted=line;
     for(const index of separators.reverse())
-      formatted=formatted.slice(0,index)+'\n'+formatted.slice(index).trimStart();
+      formatted=formatted.slice(0,index).trimEnd()+'\n'+formatted.slice(index).trimStart();
     return formatted;
   }).join('\n');
 }
@@ -154,7 +265,8 @@ export function parseGeneratedCases(markdown) {
     const untilNextHeading = raw.slice(start).search(/^##[ \t]+/m);
     const end = untilNextHeading<0 ? raw.length : start + untilNextHeading;
     const segment = raw.slice(start,end);
-    const rawTitle = headers[index][1].replace(/^\s*\d+\s*(?:[—–:-]\s*)?/, '').replace(/^[—–:-]\s*/, '').trim();
+    // Trim first so "## Cenário — Título" (no number) does not keep the dash.
+    const rawTitle = headers[index][1].trim().replace(/^\d+\s*(?:[—–:-]\s*)?/, '').replace(/^[—–:-]\s*/, '').trim();
     const headerTitle=clean(rawTitle).replace(/\*\*/g,'').slice(0,240);
     const blocks = [...segment.matchAll(/^###[ \t]+([^\n]+)\n([\s\S]*?)(?=^###[ \t]+|$(?![\s\S]))/gm)];
     const fields = new Map(blocks.map(match=>[
@@ -178,7 +290,19 @@ export function parseGeneratedCases(markdown) {
       clean(objective).replace(/\*\*/g,'').slice(0,240)||headerTitle||
       'Cenário '+(index+1):headerTitle;
     const prerequisites = fields.get('pre-requisitos') || fields.get('precondicoes') || '';
+    // Fase 1 RAG — evidence contract: IDs cited by the model are normalized
+    // here and folded into the origin text so nothing is lost on save.
+    const evidenceRaw = fields.get('evidencias') || '';
+    const evidenceIds = [];
+    if (evidenceRaw) {
+      const seenEvidence = new Set();
+      for (const match of evidenceRaw.matchAll(/(?<![A-Za-z])F-?\s*(\d+)/gi)) {
+        const id = 'F-' + match[1].padStart(3, '0');
+        if (!seenEvidence.has(id)) { seenEvidence.add(id); evidenceIds.push(id); }
+      }
+    }
     const additional=[
+      ...(evidenceRaw?[['Evidências',evidenceRaw]]:[]),
       ['Objetivo',objective],
       ['Tipo de teste',fields.get('tipo de teste')||''],
       ['Prioridade',fields.get('prioridade')||''],
@@ -192,19 +316,23 @@ export function parseGeneratedCases(markdown) {
       label+':\n'+content).join('\n\n');
     result.push({
       source_index:index+1, titulo:title, passos:steps, esperado:expected,
-      observacoes:observations, selected:true
+      observacoes:observations, selected:true, evidencias:evidenceIds
     });
   }
   return result;
 }
 
 export function markScenarioDuplicates(candidates,existing=[]) {
-  const seen=[...existing];
+  // Profile each case once: the review list re-renders while the user edits,
+  // and comparing token sets pairwise would rebuild them thousands of times.
+  const seen=existing.map(caseProfile);
   return candidates.map(item=>{
-    // Compare against stored cases AND earlier candidates: the same scenario
-    // reworded in another source part must not cost another test execution.
-    const duplicate = seen.some(previous=>isSameTestCase(item,previous));
-    seen.push(item);
+    // Compare against stored cases AND earlier candidates: the same
+    // scenario reworded in another source part must not cost another test
+    // execution.
+    const profile=caseProfile(item);
+    const duplicate=seen.some(previous=>sameProfile(profile,previous));
+    seen.push(profile);
     return {...item,duplicate,selected:item.selected!==false&&!duplicate};
   });
 }

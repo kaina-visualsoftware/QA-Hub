@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {formatGeneratedPost,taskNumberFromText,validatePostStructure} from '../qa-post-format.mjs';
-import {POST_SYSTEM,messagesForGenerator} from '../supabase/functions/qa-generators/prompts.mjs';
+import {POST_SYSTEM,TEST_SYSTEM,messagesForGenerator} from '../supabase/functions/qa-generators/prompts.mjs';
 
 test('post generator prompt requires technical publication sections, in order',()=>{
   const required=['TÍTULO','PRIMEIRO PARÁGRAFO','PARÁGRAFO DE COMPARAÇÃO',
@@ -79,4 +79,16 @@ test('missing task or justification are visibly indicated, never fabricated',()=
 test('invalid edited post can be identified instead of silently passing validation',()=>{
   assert.ok(validatePostStructure('# TESTE\n**TAREFA:** 67866').length>=4);
   assert.match(POST_SYSTEM,/NÃO|N[aã]o/i);
+});
+
+test('post and test prompts follow the human style guide without adding facts',()=>{
+  assert.doesNotMatch(POST_SYSTEM,/manual técnico/i);
+  assert.match(POST_SYSTEM,/voz ativa/i);
+  assert.match(POST_SYSTEM,/frases curtas/i);
+  assert.match(POST_SYSTEM,/Não repita a mesma regra/i);
+  assert.match(POST_SYSTEM,/Não invente fatos/i);
+  assert.match(POST_SYSTEM,/tom escolhido pelo analista/i);
+  assert.match(TEST_SYSTEM,/Não repita a mesma regra/i);
+  assert.match(TEST_SYSTEM,/GUIA DE ESTILO HUMANO/i);
+  assert.match(TEST_SYSTEM,/detalhe técnico só quando a TF pedir/i);
 });

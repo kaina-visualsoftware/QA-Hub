@@ -54,12 +54,23 @@ export function useSemanticContext(task:string,requirements:string,goal:Semantic
   new Map(Object.entries(outcomes))),[outcomes]);
  const conflictsReviewed=conflicts.every(item=>Boolean(conflictDecisions[item.id])&&
   conflictDecisions[item.id]!=="pending");
+ const excluded=useMemo(()=>excludedFacts(conflicts,conflictDecisions),
+  [conflicts,conflictDecisions]);
  const digest=useMemo(()=>plan?compileSemanticContext(
   plan,new Map(Object.entries(outcomes)),goal,{
-   excluded:excludedFacts(conflicts,conflictDecisions),
+   excluded,
    reviewNote:conflictsReviewed?conflictNotes(conflicts,conflictDecisions):""
   }):null,
-  [plan,outcomes,goal,conflicts,conflictDecisions,conflictsReviewed]);
+  [plan,outcomes,goal,excluded,conflicts,conflictDecisions,conflictsReviewed]);
+ // Fase 3 — every quote that survived client-side verification and the
+ // conflict review, regardless of the digest budget. Test-mode generation
+ // maps these quotes back to their real sources before merging the dossier.
+ const verifiedFacts=useMemo(()=>{
+  if(!plan)return [];
+  return plan.chunks.flatMap(chunk=>outcomes[chunk.id]?.facts??[])
+   .filter(fact=>!excluded.has(
+    [fact.chunkId,fact.source,fact.line,fact.category,fact.quote].join("\u241f")));
+ },[plan,outcomes,excluded]);
  const ready=Boolean(enabled&&complete&&conflictsReviewed&&digest&&
   digest.coverage.selectedFacts>0&&approved);
  useEffect(()=>{
@@ -179,6 +190,6 @@ export function useSemanticContext(task:string,requirements:string,goal:Semantic
  }
  return {enabled,setEnabled,working,message,error,approved,setApproved,ready,plan,
   planError:planState.error,outcomes,count,complete,digest,run,cancel,
-  conflicts,conflictsReviewed,conflictDecisions,setConflictDecision,
+  conflicts,conflictsReviewed,conflictDecisions,setConflictDecision,verifiedFacts,
   activeChunk,activeStage,activeChunks,activeStages,attempt,elapsed,quotaWait};
 }

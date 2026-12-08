@@ -42,4 +42,14 @@ describe("painel de preparação semântica do post",()=>{
     expect(final).toContain("qa-semantic-consent");
     expect(final).toContain("Gerar post com os trechos verificados");
   });
+  it("adapta consentimento e ação ao modo teste, sem perder a matriz",()=>{
+    const html=renderToStaticMarkup(
+      <SemanticPreparationPanel semantic={fakeSemantic(true) as never} authorized
+        mode="teste" canGenerate onGenerate={()=>{}}/>
+    );
+    const final=html.slice(html.indexOf('class="qa-semantic-final"'));
+    expect(final).toContain("somar os trechos verificados ao dossiê");
+    expect(final).toContain("Gerar cenários com os trechos verificados");
+    expect(html).toContain("fatos determinísticos continuam disponíveis");
+  });
 });

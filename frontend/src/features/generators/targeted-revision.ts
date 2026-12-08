@@ -36,6 +36,8 @@ export function caseAsMarkdown(item:GeneratedCase){
   "### Cenário",item.titulo,
   "### Passos",item.passos,
   "### Resultado esperado",item.esperado,
+  ...(item.evidencias?.length?
+   ["### Evidências","["+item.evidencias.join(", ")+"]"]:[]),
   ...(item.observacoes?["### Observações",item.observacoes]:[])
  ].join("\n\n");
 }
@@ -48,7 +50,10 @@ export function applyCaseRevision(original:GeneratedCase,proposal:string):Genera
   !value.esperado.trim()||value.esperado.length>20000)
   throw Error("O caso revisado não possui título, passos e resultado esperado válidos.");
  return {...original,titulo:value.titulo,passos:value.passos,
-  esperado:value.esperado,observacoes:value.observacoes||original.observacoes};
+  esperado:value.esperado,observacoes:value.observacoes||original.observacoes,
+  // A revisão preserva o lastro: só troca as evidências quando a proposta
+  // trouxer uma lista nova; sem seção no retorno, mantém a original.
+  evidencias:value.evidencias?.length?value.evidencias:original.evidencias};
 }
 export async function requestTargetedRevision(input:RevisionRequest,signal:AbortSignal,onWait:AiWaitCallback=()=>{}){
  if(input.task.length>30000||input.requirements.length>20000||

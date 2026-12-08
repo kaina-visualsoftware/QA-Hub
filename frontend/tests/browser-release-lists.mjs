@@ -5,6 +5,7 @@ const BASE="http://127.0.0.1:4173/QA-Hub/";
 const uid="11111111-1111-4111-8111-111111111111";
 const listId="66666666-6666-4666-8666-666666666666";
 const itemId="77777777-7777-4777-8777-777777777777";
+const compatListId="88888888-8888-4888-8888-888888888888";
 const user={id:uid,email:"qa-release@example.invalid",aud:"authenticated",
   role:"authenticated",app_metadata:{provider:"email",providers:["email"]},
   user_metadata:{},created_at:"2026-11-12T10:00:00Z"};
@@ -32,39 +33,62 @@ async function mock(route){
  if(path.endsWith("/rest/v1/qa_cenarios"))return send([]);
  if(path.endsWith("/rest/v1/qa_release_listas")){
   requests.push(method+" "+path);
-  if(method==="GET")return send(lists);
+  const requestedId=(value)=>value?.replace(/^eq\./,"");
+  if(method==="GET"){
+   const tipo=requestedId(url.searchParams.get("tipo"));
+   return send(tipo?lists.filter(list=>list.tipo===tipo):lists);
+  }
   if(method==="POST"){
    const data=req.postDataJSON();
    assert.equal(data.escopo,"pessoal");
    assert.equal(data.owner_id,uid);
-   const created={...data,id:listId,created_at:"2026-11-13T10:00:00Z",
+   assert.ok(data.tipo==="nomes"||data.tipo==="compatibilidade");
+   const id=data.tipo==="compatibilidade"?compatListId:listId;
+   const created={...data,id,created_at:"2026-11-13T10:00:00Z",
     updated_at:"2026-11-13T10:00:00Z"};
    lists.push(created);
-   return send({id:listId},201);
+   return send({id},201);
   }
   if(method==="PATCH"){
-   const data=req.postDataJSON();
-   assert.equal(url.searchParams.get("id"),"eq."+listId);
-   lists[0].nome=data.nome;
-   return send({id:listId});
+   const data=req.postDataJSON(),id=requestedId(url.searchParams.get("id"));
+   const list=lists.find(x=>x.id===id);
+   assert.ok(list,"lista existente para renomear");
+   list.nome=data.nome;
+   return send({id});
   }
-  if(method==="DELETE"){lists.length=0;return send({id:listId});}
+  if(method==="DELETE"){
+   const id=requestedId(url.searchParams.get("id"));
+   const index=lists.findIndex(x=>x.id===id);
+   if(index>=0)lists.splice(index,1);
+   return send({id});
+  }
  }
  if(path.endsWith("/rest/v1/qa_release_lista_itens")){
   requests.push(method+" "+path);
-  if(method==="GET")return send(items);
+  const requestedId=(value)=>value?.replace(/^eq\./,"");
+  if(method==="GET"){
+   const listId=requestedId(url.searchParams.get("lista_id"));
+   return send(listId?items.filter(item=>item.lista_id===listId):items);
+  }
   if(method==="POST"){
    const data=req.postDataJSON();
-   assert.equal(data.lista_id,listId);
-   items.push({...data,id:itemId,ativo:true,created_at:"2026-11-13T10:00:00Z"});
-   return send({id:itemId},201);
+   const id=data.lista_id===listId?itemId:crypto.randomUUID();
+   items.push({...data,id,ativo:true,created_at:"2026-11-13T10:00:00Z"});
+   return send({id},201);
   }
   if(method==="PATCH"){
-   assert.equal(url.searchParams.get("id"),"eq."+itemId);
-   Object.assign(items[0],req.postDataJSON());
-   return send({id:itemId});
+   const id=requestedId(url.searchParams.get("id"));
+   const item=items.find(x=>x.id===id);
+   assert.ok(item,"item existente para alterar");
+   Object.assign(item,req.postDataJSON());
+   return send({id});
   }
-  if(method==="DELETE"){items.length=0;return send({id:itemId});}
+  if(method==="DELETE"){
+   const id=requestedId(url.searchParams.get("id"));
+   const index=items.findIndex(x=>x.id===id);
+   if(index>=0)items.splice(index,1);
+   return send({id});
+  }
  }
  errors.push(method+" "+path);
  return send({message:"Unexpected fixture request "+path},500);
@@ -94,16 +118,18 @@ try{
  await modal.getByRole("button",{name:"Criar lista"}).click();
  await page.getByText("Lista criada.").waitFor();
  assert.equal(lists[0].owner_id,uid);
+ assert.equal(lists[0].tipo,"nomes");
  await modal.getByRole("textbox",{name:"Adicionar um nome"}).fill("Sprint Fiscal");
  await modal.getByRole("button",{name:"Adicionar",exact:true}).click();
  await page.getByText("Nome adicionado.").waitFor();
- assert.equal(items.length,1);
+ const teamItem=items.find(x=>x.lista_id===listId);
+ assert.equal(teamItem?.nome,"Sprint Fiscal");
  await modal.getByRole("button",{name:"Arquivar Sprint Fiscal"}).click();
  await page.getByText("Nome arquivado.").waitFor();
- assert.equal(items[0].ativo,false);
+ assert.equal(teamItem.ativo,false);
  await modal.getByRole("button",{name:"Reativar Sprint Fiscal"}).click();
  await page.getByText("Nome reativado.").waitFor();
- assert.equal(items[0].ativo,true);
+ assert.equal(teamItem.ativo,true);
  await modal.getByRole("button",{name:"Fechar Gerenciar listas de equipe e sprints"}).click();
  await select.selectOption(listId);
  await page.locator("#release-free-names").waitFor({state:"attached"});
@@ -158,6 +184,44 @@ try{
  assert.match(output,/- #201632 — BUG \(INTERNA\) — SEM SPRINT/);
  assert.match(output,/- #201633 — MELHORIA \(EXTERNA\) —/);
  assert.match(output,/- #67866 — BUG \(EXTERNA\) — Sprint Fiscal/);
+ const compatSelect=page.getByRole("combobox",{name:"Compatibilidades salvas"});
+ await compatSelect.waitFor();
+ assert.equal(await compatSelect.locator("option").count(),1);
+ await page.getByRole("button",{name:"Gerenciar compatibilidades"}).click();
+ const compatModal=page.getByRole("dialog",{name:"Gerenciar compatibilidades"});
+ await compatModal.waitFor();
+ await compatModal.getByRole("textbox",{name:"Nome da lista"}).fill("Compatíveis 12.11");
+ await compatModal.getByRole("button",{name:"Criar lista"}).click();
+ await page.getByText("Lista criada.").waitFor();
+ const compatList=lists.find(x=>x.id===compatListId);
+ assert.equal(compatList?.tipo,"compatibilidade");
+ await compatModal.getByRole("textbox",{name:"Sistema"}).fill("MyLocação");
+ await compatModal.getByRole("textbox",{name:"Versão"}).fill("12.11.00.0000");
+ await compatModal.getByRole("button",{name:"Adicionar",exact:true}).click();
+ await page.getByText("Compatibilidade adicionada.").waitFor();
+ await compatModal.getByRole("textbox",{name:"Sistema"}).fill("OptoClinic");
+ await compatModal.getByRole("textbox",{name:"Versão"}).fill("12.07.00.0000");
+ await compatModal.getByRole("button",{name:"Adicionar",exact:true}).click();
+ await page.getByText("Compatibilidade adicionada.").waitFor();
+ assert.deepEqual(items.filter(x=>x.lista_id===compatListId).map(x=>x.nome),
+  ["MyLocação 12.11.00.0000","OptoClinic 12.07.00.0000"]);
+ await compatModal.getByRole("button",{name:"Fechar Gerenciar compatibilidades"}).click();
+ await compatSelect.selectOption(compatListId);
+ const compatField=page.getByRole("textbox",{name:"Compatibilidades (opcional)"});
+ await page.waitForFunction(()=>[...document.querySelectorAll("textarea")]
+  .some(field=>field.value.includes("MyLocação 12.11.00.0000")));
+ assert.equal(await compatField.inputValue(),
+  "MyLocação 12.11.00.0000\nOptoClinic 12.07.00.0000");
+ await page.getByRole("checkbox",{name:"OptoClinic 12.07.00.0000"}).uncheck();
+ await page.waitForFunction(()=>[...document.querySelectorAll("textarea")]
+  .some(field=>field.value==="MyLocação 12.11.00.0000"));
+ assert.equal(await compatField.inputValue(),"MyLocação 12.11.00.0000");
+ await page.getByRole("textbox",{name:/Comunicado de release/}).fill(
+  "Status 12\n#201632 — BUG — 6157 Visual Software\n#201633 — MELHORIA — 9999 Cliente Externo\n#67866 — BUG — Sprint Fiscal");
+ await page.getByRole("button",{name:"Conferir comunicado"}).click();
+ const bbcode=await page.getByRole("textbox",{name:"BBCode preparado"}).inputValue();
+ assert.match(bbcode,
+  /Compatível com a versão \[b\]12\.11\.00\.0000\[\/b\] do \[b\]MyLocação\[\/b\]/);
  assert.deepEqual(errors,[],"Não houve exceções nem chamadas Supabase desconhecidas.");
- console.log("Release lists: cadastro pessoal, seleção, checkbox, extração local e layout em 390/768/1366.");
+ console.log("Release lists: cadastro pessoal, compatibilidade Sistema+Versão, seleção, checkbox, extração local e layout em 390/768/1366.");
 }finally{await browser.close();}
