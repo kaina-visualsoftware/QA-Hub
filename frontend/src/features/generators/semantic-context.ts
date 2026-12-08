@@ -19,7 +19,7 @@ const CATEGORY_SET=new Set<SemanticCategory>([
  "regra","aceite","antes","depois","excecao","permissao","dado","resultado","contexto",
  "rf","rnf","rn","ca"
 ]);
-const limits={TF:30000,REQ:20000} as const;
+const limits={TF:45000,REQ:30000} as const;
 export const SEMANTIC_CHUNK_SIZE=3600; // bounded NVIDIA latency per request
 export const SEMANTIC_CHUNK_TOKEN_BUDGET=2800; // estimated, not tokenizer-exact
 export const SEMANTIC_REQUEST_BATCH=8; // retained for compatibility
