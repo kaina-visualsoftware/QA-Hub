@@ -45,22 +45,73 @@ export function matchesGeneratorCheckpoint(checkpoint:GeneratorCheckpoint|null,
  return checkpoint!==null&&checkpoint.mode===mode&&
   checkpoint.task===task&&checkpoint.requirements===requirements;
 }
+/** Longest k such that `before` ends with `after.slice(0, k)`.
+ * KMP keeps this linear even when a retried stage repeats the whole section,
+ * which can be far larger than the 900-character tail sent to the model.
+ */
+function overlapLength(before:string,after:string):number{
+ if(!before||!after)return 0;
+ const failure=new Uint32Array(after.length);
+ let matched=0;
+ for(let index=1;index<after.length;index++){
+  const code=after.charCodeAt(index);
+  while(matched>0&&after.charCodeAt(matched)!==code)
+   matched=failure[matched-1];
+  if(after.charCodeAt(matched)===code)matched++;
+  failure[index]=matched;
+ }
+ matched=0;
+ for(let index=0;index<before.length;index++){
+  const code=before.charCodeAt(index);
+  while(matched>0&&after.charCodeAt(matched)!==code)
+   matched=failure[matched-1];
+  if(after.charCodeAt(matched)===code)matched++;
+ }
+ return matched;
+}
 /** Overlap only exact suffix/prefix, never fuzzy paraphrases; ambiguous model
  * repeats remain visible for QA review rather than silently deleting text.
  */
 export function mergeContinuation(before:string,after:string):string{
  if(!before)return after;
  if(!after)return before;
- const max=Math.min(before.length,after.length,MAX_TAIL);
- for(let count=max;count>=10;count--)
-  if(before.endsWith(after.slice(0,count)))return before+after.slice(count);
+ const overlap=overlapLength(before,after);
+ if(overlap>=10)return before+after.slice(overlap);
  return before+after;
+}
+const normalizeSection=(value:string)=>value.replace(/\s+/g," ").trim();
+const substantialLines=(value:string)=>value.split("\n")
+ .map(normalizeSection).filter(line=>line.length>=20);
+/** Exact duplicate or fully repeated section adds no information and is the
+ * visible symptom of a model repeating the whole post in a later stage.
+ * A near copy (only blank lines or inline image formatting changed) is also
+ * dropped when most of its substantial lines already appeared.
+ */
+function uniqueSections(sections:string[]):string[]{
+ const kept:string[]=[];
+ const seenLines=new Set<string>();
+ let assembled="";
+ for(const section of sections.map(value=>value.trim()).filter(Boolean)){
+  const normalized=normalizeSection(section);
+  if(assembled&&assembled.includes(normalized)&&(normalized.length>=16||
+    kept.some(item=>normalizeSection(item)===normalized)))continue;
+  const lines=substantialLines(section);
+  if(lines.length>=2){
+   const repeated=lines.filter(line=>seenLines.has(line)).length;
+   if(repeated===lines.length||(lines.length>=4&&repeated/lines.length>=0.8))
+    continue;
+  }
+  for(const line of lines)seenLines.add(line);
+  kept.push(section);
+  assembled=(assembled?assembled+"\n\n":"")+normalized;
+ }
+ return kept;
 }
 export function assembleGeneratorSections(mode:GeneratorMode,sections:string[]):string{
  if(sections.length!==GENERATOR_STAGES[mode].length)
   throw Error("A geração ainda tem etapas pendentes.");
- let content=sections.map(s=>s.trim()).filter(Boolean)
-  .filter(s=>!/^\[(?:Sem cenários|Nenhum cenário)[^\]\n]*\]$/i.test(s)).join("\n\n");
+ let content=uniqueSections(sections.map(s=>s.trim()).filter(Boolean)
+  .filter(s=>!/^\[(?:Sem cenários|Nenhum cenário)[^\]\n]*\]$/i.test(s))).join("\n\n");
  if(mode==="teste"){
   // Number unique scenario headings across independent category requests.
   let index=0;

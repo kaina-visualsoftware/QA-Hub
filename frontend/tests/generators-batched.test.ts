@@ -4,6 +4,8 @@ import {assembleGeneratorSections,generateBatchedWithNvidia,
  unfinishedGeneratorStages,restartInterruptedGeneratorStage} from "../src/features/generators/batched-stream";
 import {recoverCompletedCases,onlyNewResumedCases} from "../src/features/generators/recover-cases";
 import type {GeneratorBatchRequest,GeneratorMode} from "../src/features/generators/stream";
+import type {CasePartsCheckpoint} from "../src/features/generators/case-chunk-generation";
+import type {TfDossier} from "../src/features/generators/tf-dossier";
 const mock=(handler:(batch:GeneratorBatchRequest)=>{text:string;truncated:boolean}|Promise<{text:string;truncated:boolean}>)=>
  vi.fn(async(_mode:GeneratorMode,_task:string,_requirements:string,
   onChunk:(text:string)=>void,_signal?:AbortSignal,_wait?:unknown,batch?:GeneratorBatchRequest)=>{
@@ -229,20 +231,46 @@ describe("F6 — resumable batched SSE generation",()=>{
      factIds:["F-001"],requirementIds:[],priority:"alta"
     }]}]
   };
-  const dossier:any={facts:[],factsById:new Map(),bySource:new Map(),warnings:[],restrictions:"",truncated:0};
+  const dossier={facts:[],factsById:new Map(),bySource:new Map(),warnings:[],restrictions:"",truncated:0} as unknown as TfDossier;
   const request=mock(()=>({text:"[Sem cenários nesta parte]",truncated:false}));
-  const checkpoint:any={signature:"",complete:{},failures:{}};
-  await expect(generateCasesBySource(plan as any,{dossier,request:request as any,
+  const checkpoint:CasePartsCheckpoint={signature:"",complete:{},failures:{}};
+  await expect(generateCasesBySource(plan,{dossier,request,
    onCheckpoint:value=>Object.assign(checkpoint,value)}))
    .rejects.toThrow(/Nenhuma parte foi concluída/);
   expect(checkpoint.complete).toEqual({});
   expect(checkpoint.failures["target:T-001"]).toMatch(/lastro suficiente/);
-  expect(checkpoint.rawFailures["target:T-001"]).toContain("[Sem cenários nesta parte]");
+  expect(checkpoint.rawFailures?.["target:T-001"]).toContain("[Sem cenários nesta parte]");
  });
  it("overlap-safe continuation does not silently remove unrelated prose",()=>{
   const a="Parágrafo original sobre condição.";
   expect(mergeContinuation(a,"Outro assunto.")).toBe(a+"Outro assunto.");
   expect(mergeContinuation(a,"sobre condição. Agora há mais detalhes."))
    .toBe("Parágrafo original sobre condição. Agora há mais detalhes.");
+ });
+ it("removes a repeated section even when the retry repeats more than the 900-char tail",()=>{
+  const long="Regra documentada sobre o fluxo de desconto. ".repeat(60);
+  expect(mergeContinuation(long,long+"Agora, há mais detalhes."))
+   .toBe(long+"Agora, há mais detalhes.");
+  const post=assembleGeneratorSections("post",[
+   "# POST\n"+long+"\n**Comportamento detalhado**\n1. Regra.\n**TAREFA:** 1\n**JUSTIFICATIVA:** x",
+   "**Comportamento detalhado**\n1. Regra.",
+   "**TAREFA:** 1\n**JUSTIFICATIVA:** x"
+  ]);
+  expect(post.match(/Comportamento detalhado/g)).toHaveLength(1);
+  expect(post.match(/JUSTIFICATIVA/g)).toHaveLength(1);
+ });
+ it("drops near-identical post copies that differ only in spacing",()=>{
+  const first=[
+   "# POST DE PERMISSAO","",
+   "Foi implementada melhoria no controle de permissões dos dispositivos.",
+   "","**Comportamento detalhado**","",
+   "1. Filtragem de dispositivos pela empresa logada do usuário.",
+   "2. Preservação da marcação de empresas durante a sincronização.","",
+   "**TAREFA:** 200971","**JUSTIFICATIVA:** Evitar envio por números de outras lojas."
+  ].join("\n");
+  const second=first.replace(/\n\n/g,"\n");
+  const closing="**TAREFA:** 200971\n**JUSTIFICATIVA:** Evitar envio por números de outras lojas.";
+  const post=assembleGeneratorSections("post",[first,second,closing]);
+  expect(post).toBe(first);
  });
 });

@@ -207,7 +207,7 @@ describe("Fase 2 RAG — geração por alvo com checklist de cobertura",()=>{
    seen.push(batch!.index);
    const target=targetPlan.parts[batch!.index].targets![0].id;
    if(fail&&batch!.index===1)throw Error("503 temporário");
-   const reply="[SEM COBERTURA] "+target;
+   const reply=buildCase("Validar "+target);
    onChunk(reply);
    return {text:reply,truncated:false};
   });

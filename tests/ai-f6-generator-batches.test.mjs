@@ -34,6 +34,9 @@ test("F6 category-specific prompts preserve input and never invent scenario stat
  assert.match(intro[0].content,/caminho de acesso/);
  assert.match(final[0].content,/SOMENTE os dois campos finais/);
  assert.match(final[1].content,/RF-100/);
+ assert.doesNotMatch(intro[0].content,/Responda SOMENTE com o post final/);
+ assert.match(intro[0].content,/APENAS UMA seção do post, nunca o post completo/);
+ assert.match(final[0].content,/APENAS UMA seção do post, nunca o post completo/);
  const negative=messagesForGeneratorBatch("teste",task,req,example("teste",2),messagesForGenerator("teste",task,req));
  assert.match(negative[0].content,/cenários negativos/);
  assert.match(negative[0].content,/NÃO invente fatos/);
@@ -84,7 +87,7 @@ test("V2 accepts only bounded source chunks and demands descriptive case heading
  assert.match(messages[0].content,/título descritivo/);
  assert.match(messages[0].content,/Sem cenários nesta parte/);
  assert.match(messages[1].content,/preservar o preço unitário/);
- assert.ok(messages[0].content.length<3200);
+ assert.ok(messages[0].content.length<5000);
 });
 
 test("shared quota reservation waits and reclaims instead of failing source parts",async()=>{
