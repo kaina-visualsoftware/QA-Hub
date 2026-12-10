@@ -25,6 +25,7 @@ export function useSemanticContext(task:string,requirements:string,goal:Semantic
  const [error,setError]=useState("");
  const [quotaWaits,setQuotaWaits]=useState<Record<string,AiWaitState>>({});
  const [approved,setApproved]=useState(false);
+ const [skipped,setSkipped]=useState<Set<string>>(()=>new Set());
  const [conflictDecisions,setConflictDecisions]=useState<Record<string,ConflictDecision>>({});
  const controller=useRef<AbortController|null>(null);
  const failedChunks=useRef<Record<string,number>>({});
@@ -48,7 +49,7 @@ export function useSemanticContext(task:string,requirements:string,goal:Semantic
  const activeChunk=activeChunks[0]??null;
  const activeStage=activeChunk?activeStages[activeChunk]:null;
  const quotaWait=Object.values(quotaWaits).sort((a,b)=>a.until-b.until)[0]??null;
- const complete=Boolean(plan&&plan.chunks.every(c=>outcomes[c.id]));
+ const complete=Boolean(plan&&plan.chunks.every(c=>outcomes[c.id]||skipped.has(c.id)));
  const count=plan?.chunks.filter(c=>outcomes[c.id]).length??0;
  const conflicts=useMemo(()=>detectSemanticConflicts(
   new Map(Object.entries(outcomes))),[outcomes]);
@@ -79,6 +80,7 @@ export function useSemanticContext(task:string,requirements:string,goal:Semantic
   failedChunks.current={};
   setOutcomes({});setEnabledState(autoEnable&&Boolean(plan));setWorking(false);
   setApproved(false);setConflictDecisions({});setMessage("");setError("");
+  setSkipped(new Set());
   setActiveStages({});setAttempt(0);setElapsed(0);setStartedAt(null);
   setQuotaWaits({});
  },[sourceKey,autoEnable,plan]);
@@ -92,11 +94,28 @@ export function useSemanticContext(task:string,requirements:string,goal:Semantic
   setConflictDecisions(current=>({...current,[id]:decision}));
   setApproved(false);
  }
+ /** Explicit QA decision for a block NVIDIA cannot finish: keep every verified
+  * block, mark this one as a visible coverage gap and allow the reviewed matrix
+  * to be approved. It never invents facts for the skipped block.
+  */
+ function skipChunk(id:string){
+  if(workingRef.current||!plan?.chunks.some(c=>c.id===id)||outcomes[id])return;
+  setSkipped(current=>{const next=new Set(current);next.add(id);return next;});
+  setApproved(false);setError("");
+  setMessage("Bloco "+id+" ignorado pelo QA. A lacuna fica visível na matriz de cobertura.");
+ }
+ function unskipChunk(id:string){
+  if(workingRef.current)return;
+  setSkipped(current=>{const next=new Set(current);next.delete(id);return next;});
+  setApproved(false);
+ }
  function cancel(){controller.current?.abort();}
  async function run(id?:string,authorized=false){
   if(!authorized){setError("Autorize o envio dos textos à NVIDIA antes de analisar.");return;}
   if(!enabled||!plan||workingRef.current)return;
-  const pending=plan.chunks.filter(c=>id?c.id===id:!outcomes[c.id]);
+  // An explicit id retries that block even after it was skipped; the bulk
+  // action only resumes blocks the QA has not chosen to skip.
+  const pending=plan.chunks.filter(c=>id?c.id===id:!outcomes[c.id]&&!skipped.has(c.id));
   if(!pending.length)return;
   workingRef.current=true;setWorking(true);
   setError("");setMessage("");
@@ -133,6 +152,8 @@ export function useSemanticContext(task:string,requirements:string,goal:Semantic
       // overwrite or omit the other worker's results.
       next={...next,[chunk.id]:result};
       setOutcomes(current=>({...current,[chunk.id]:result}));
+      setSkipped(current=>{if(!current.has(chunk.id))return current;
+       const updated=new Set(current);updated.delete(chunk.id);return updated;});
       delete failedChunks.current[chunk.id];
       done++;
       setMessage("Bloco "+chunk.id+" concluído: "+result.facts.length+
@@ -189,7 +210,8 @@ export function useSemanticContext(task:string,requirements:string,goal:Semantic
   }
  }
  return {enabled,setEnabled,working,message,error,approved,setApproved,ready,plan,
-  planError:planState.error,outcomes,count,complete,digest,run,cancel,
+  planError:planState.error,outcomes,count,complete,digest,run,cancel,skipped,
+  skipChunk,unskipChunk,
   conflicts,conflictsReviewed,conflictDecisions,setConflictDecision,verifiedFacts,
   activeChunk,activeStage,activeChunks,activeStages,attempt,elapsed,quotaWait};
 }

@@ -80,6 +80,7 @@
 .qa-semantic-live small{line-height:1.5;font-variant-numeric:tabular-nums}
 .qa-semantic-spinner{flex:0 0 auto;animation:qa-semantic-spin 1s linear infinite}
 .qa-semantic-current{display:flex;align-items:center;gap:6px;color:#185b64;font-weight:700}
+.qa-semantic-skipped{color:#8a5a00;font-weight:700}
 @keyframes qa-semantic-spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.qa-semantic-spinner{animation:none}}
 

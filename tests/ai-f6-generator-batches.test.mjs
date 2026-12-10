@@ -36,6 +36,11 @@ test("F6 category-specific prompts preserve input and never invent scenario stat
  assert.match(final[1].content,/RF-100/);
  assert.doesNotMatch(intro[0].content,/Responda SOMENTE com o post final/);
  assert.match(intro[0].content,/APENAS UMA seção do post, nunca o post completo/);
+ assert.match(intro[0].content,/voz ativa e frases curtas/);
+ assert.match(intro[0].content,/Anteriormente/);
+ assert.match(intro[0].content,/Comportamento detalhado/);
+ assert.match(intro[0].content,/NÃO invente fatos/);
+ assert.match(final[0].content,/JUSTIFICATIVA: último campo/);
  assert.match(final[0].content,/APENAS UMA seção do post, nunca o post completo/);
  const negative=messagesForGeneratorBatch("teste",task,req,example("teste",2),messagesForGenerator("teste",task,req));
  assert.match(negative[0].content,/cenários negativos/);

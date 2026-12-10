@@ -87,10 +87,28 @@ export function SemanticPreparationPanel({semantic,authorized,disabled=false,onC
       <span><strong>{chunk.id}</strong> · Linhas {chunk.startLine}–{chunk.endLine}</span>
       {outcome?<span>{outcome.facts.length} citações verificadas · {outcome.unverified} rejeitadas</span>:
        semantic.activeStages[chunk.id]?<span className="qa-semantic-current"><LoaderCircle size={13} className="qa-semantic-spinner" aria-hidden="true"/> {stageLabel(semantic.activeStages[chunk.id])}</span>:
+       semantic.skipped.has(chunk.id)?<span className="qa-semantic-skipped">Ignorado pelo QA · lacuna de cobertura</span>:
        <span>Aguardando análise</span>}
       {outcome&&<button type="button" disabled={disabled||semantic.working||!authorized}
        aria-label={"Reanalisar "+chunk.id} onClick={()=>void semantic.run(chunk.id,authorized)}>
        <RefreshCcw size={14} aria-hidden="true"/> Reanalisar</button>}
+      {!outcome&&semantic.skipped.has(chunk.id)&&<>
+       <button type="button" disabled={disabled||semantic.working||!authorized}
+        aria-label={"Tentar novamente "+chunk.id}
+        onClick={()=>void semantic.run(chunk.id,authorized)}>
+        <RefreshCcw size={14} aria-hidden="true"/> Tentar novamente</button>
+       <button type="button" disabled={disabled||semantic.working}
+        aria-label={"Incluir novamente "+chunk.id}
+        onClick={()=>semantic.unskipChunk(chunk.id)}>Incluir na análise</button>
+      </>}
+      {!outcome&&!semantic.skipped.has(chunk.id)&&!semantic.activeStages[chunk.id]&&
+       <button type="button" disabled={disabled||semantic.working}
+        aria-label={"Ignorar "+chunk.id}
+        onClick={()=>{
+         if(window.confirm("Ignorar o bloco "+chunk.id+"? Ele não será analisado pela IA e ficará como lacuna visível na matriz de cobertura. Os demais blocos concluídos são mantidos."))
+          semantic.skipChunk(chunk.id);
+        }}>
+        Ignorar bloco</button>}
       {outcome&&!!outcome.facts.length&&<details>
        <summary>Ver trechos extraídos</summary>
        <ul>{outcome.facts.map((fact,i)=><li key={i}>
@@ -113,6 +131,9 @@ export function SemanticPreparationPanel({semantic,authorized,disabled=false,onC
      </div>
      {digest.coverage.failedChunks>0&&<p role="alert">Alguns blocos não retornaram evidências utilizáveis:
       {digest.coverage.failedChunks} bloco(s). Revise os textos antes de gerar.</p>}
+     {semantic.skipped.size>0&&<p role="alert">
+      {semantic.skipped.size} bloco(s) ignorado(s) pelo QA: {[...semantic.skipped].join(", ")}.
+      A matriz não contém fatos desses trechos; confira a lacuna antes de aprovar.</p>}
      {!!digest.coverage.missingIds.length&&<p role="alert">
       Identificadores ainda sem cobertura: {digest.coverage.missingIds.slice(0,40).join(", ")}
       {digest.coverage.missingIds.length>40?" (e outros)":""}.
